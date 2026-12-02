@@ -3,9 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Arcade Classroom - Multijugador Real & Bots</title>
+  <title>Arcade Classroom - Multijugador & Bots</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Librería PeerJS para conectar distintos Chromebooks en tiempo real sin servidor -->
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
   <style>
@@ -93,7 +92,7 @@
           </button>
         </div>
         <p class="text-[11px] text-gray-500 text-center mt-1">
-          🔒 Autenticación con hash SHA-256 + Multijugador Online WebRTC.
+          🔒 Recuerda usar cuentas distintas en cada Chromebook para uniros.
         </p>
       </div>
     </section>
@@ -110,7 +109,7 @@
             <span class="text-xs uppercase font-bold text-pink-400 tracking-wider">Multijugador Real entre Chromebooks + Bots</span>
             <h2 class="font-arcade text-lg text-white mt-2 mb-3">CENTRAL DE SALAS</h2>
             <p class="text-gray-400 text-sm mb-6">
-              Crea una sala y pásale el código de 4 letras a tus amigos para que se unan desde sus Chromebooks. También puedes añadir <strong>Bots automáticos</strong> para entrenar o rellenar la partida.
+              Crea una sala y espera a que el indicador se ponga en <strong>VERDE</strong> antes de darle el código de 4 letras a tu amigo.
             </p>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -119,9 +118,10 @@
                 <div>
                   <div class="text-3xl mb-3">📡</div>
                   <h3 class="font-bold text-white text-base mb-1">Crear Sala Online</h3>
-                  <p class="text-xs text-gray-400 mb-6">
-                    Abre una sala nueva. Tus amigos podrán conectarse desde su portátil con tu código.
+                  <p class="text-xs text-gray-400 mb-4">
+                    Abre una sala nueva para tu grupo de clase o para jugar con bots.
                   </p>
+                  <p id="create-room-status" class="text-xs text-cyan-300 hidden mb-3"></p>
                 </div>
                 <button id="btn-create-room" onclick="createNewRoom()"
                   class="w-full bg-cyan-500 hover:bg-cyan-400 text-gray-950 font-bold py-3 rounded-xl text-sm transition shadow-lg shadow-cyan-500/20">
@@ -135,7 +135,7 @@
                   <div class="text-3xl mb-3">🔗</div>
                   <h3 class="font-bold text-white text-base mb-1">Unirse a un Amigo</h3>
                   <p class="text-xs text-gray-400 mb-3">
-                    Introduce el código de 4 letras que aparece en la pantalla de tu amigo:
+                    Introduce el código de 4 letras de tu amigo:
                   </p>
                   <input type="text" id="join-code-input" maxlength="4" placeholder="EJ: K9X2"
                     class="w-full bg-[#181A24] border border-gray-700 focus:border-pink-400 rounded-xl px-4 py-2.5 text-center font-arcade text-sm uppercase tracking-widest text-pink-300 outline-none mb-2">
@@ -150,8 +150,8 @@
           </div>
 
           <div class="mt-8 pt-4 border-t border-gray-800 flex flex-wrap justify-between items-center text-xs text-gray-400 gap-2">
-            <span>🤖 Soporta Amigos Reales y Bots a la vez</span>
-            <span>🏆 Puntos y rondas 100% automatizados</span>
+            <span>⏱️ Votación de juego: 45s • Votación de mutador: 30s</span>
+            <span>🤖 Soporta Amigos Reales y Bots</span>
           </div>
         </div>
 
@@ -160,7 +160,7 @@
           <div>
             <div class="flex flex-wrap justify-between items-center gap-4 mb-6 pb-4 border-b border-gray-800">
               <div>
-                <span id="room-network-status" class="text-xs uppercase font-bold text-green-400">● Sala Online Activa</span>
+                <span id="room-network-status" class="text-xs uppercase font-bold text-yellow-400">⏳ Conectando sala al servidor...</span>
                 <div class="flex items-center gap-3 mt-1">
                   <h2 class="font-arcade text-sm md:text-base text-white">CÓDIGO DE SALA:</h2>
                   <span id="display-room-code" class="font-arcade text-lg md:text-xl bg-pink-500/20 border border-pink-400 text-pink-300 px-4 py-1.5 rounded-xl select-all">----</span>
@@ -174,7 +174,7 @@
             <div class="mb-6">
               <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
                 <h3 class="text-xs font-bold uppercase text-gray-400">
-                  Jugadores conectados (<span id="room-player-count">1</span>)
+                  Jugadores en la sala (<span id="room-player-count">1</span>)
                 </h3>
                 <button id="btn-add-bot" onclick="addBotToRoom()"
                   class="text-xs bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 px-3 py-1.5 rounded-lg transition">
@@ -182,19 +182,17 @@
                 </button>
               </div>
 
-              <div id="room-players-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                <!-- Jugadores reales y bots -->
-              </div>
+              <div id="room-players-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
             </div>
           </div>
 
           <div class="bg-[#12131A] p-4 rounded-xl border border-gray-800 text-center">
             <p id="waiting-room-hint" class="text-xs text-gray-400 mb-3">
-              Cuando tus amigos se unan con el código (o añadas bots), pulsa empezar para iniciar el bucle automático de rondas.
+              Cuando entren tus amigos o añadas bots, pulsa empezar para abrir la votación de 45 segundos.
             </p>
             <button id="btn-start-match" onclick="hostStartMatch()"
               class="w-full bg-gradient-to-r from-cyan-500 to-pink-500 hover:opacity-95 text-gray-950 font-extrabold py-3.5 rounded-xl text-sm transition shadow-lg">
-              🎲 EMPEZAR PARTIDA AUTOMÁTICA POR RONDAS
+              🎲 EMPEZAR PARTIDA POR RONDAS (45s VOTACIÓN)
             </button>
           </div>
         </div>
@@ -207,14 +205,14 @@
           <h2 class="font-arcade text-sm text-yellow-400">🏆 RANKING GLOBAL</h2>
           <span class="text-xs text-gray-400">Automático</span>
         </div>
-        <p class="text-xs text-gray-400 mb-4">Los puntos se entregan solos al ganador de cada minijuego.</p>
+        <p class="text-xs text-gray-400 mb-4">Clasificación general sincronizada entre todos los jugadores.</p>
         
         <div id="leaderboard-list" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
       </div>
 
     </section>
 
-    <!-- 3. PANTALLA DE PARTIDA AUTOMÁTICA (VOTAR JUEGO -> VOTAR MUTADOR -> JUGAR -> PODIO AUTOMÁTICO) -->
+    <!-- 3. PANTALLA DE PARTIDA AUTOMÁTICA -->
     <section id="round-flow-screen" class="hidden w-full max-w-4xl bg-[#181A24] p-6 md:p-8 rounded-2xl neon-border-cyan">
 
       <!-- Cabecera -->
@@ -232,46 +230,56 @@
         </button>
       </div>
 
-      <!-- FASE 1: VOTACIÓN DE 30s ENTRE 3 MINIJUEGOS -->
+      <!-- FASE 1: VOTACIÓN DE 45s ENTRE 3 MINIJUEGOS -->
       <div id="phase-vote-game" class="text-center">
-        <span class="text-xs uppercase font-bold text-cyan-400 tracking-wider">Fase 1 • 30 Segundos</span>
+        <span class="text-xs uppercase font-bold text-cyan-400 tracking-wider">Fase 1 • 45 Segundos para decidir</span>
         <h2 class="font-arcade text-base md:text-lg text-white mt-2 mb-2">VOTAD EL MINIJUEGO</h2>
         <p class="text-xs text-gray-400 mb-5">
-          Cuando todos hayan votado o llegue a 0s, avanzará automáticamente.
+          Tenéis 45 segundos completos para hablar y votar (puedes cambiar tu voto antes de que acabe el tiempo).
         </p>
 
         <div class="max-w-md mx-auto mb-6">
           <div class="flex justify-between items-center text-xs mb-1.5">
-            <span class="text-gray-400">Tiempo restante:</span>
-            <span id="game-vote-timer-text" class="font-arcade text-yellow-400 text-sm">30s</span>
+            <span class="text-gray-400">Tiempo restante para votar:</span>
+            <span id="game-vote-timer-text" class="font-arcade text-yellow-400 text-sm">45s</span>
           </div>
           <div class="w-full bg-gray-800 h-2.5 rounded-full overflow-hidden">
             <div id="game-vote-progress" class="bg-gradient-to-r from-cyan-400 to-pink-500 h-full transition-all duration-500" style="width: 100%"></div>
           </div>
         </div>
 
-        <div id="random-games-container" class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4"></div>
+        <div id="random-games-container" class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5"></div>
+
+        <button id="btn-skip-game-vote" onclick="hostSkipCurrentVote()"
+          class="hidden mx-auto text-xs bg-gray-800 hover:bg-gray-700 text-cyan-300 border border-cyan-500/40 px-4 py-2 rounded-lg transition">
+          ⏩ Terminar votación ya (Solo Líder)
+        </button>
       </div>
 
-      <!-- FASE 2: VOTACIÓN DE 15s DEL MUTADOR -->
+      <!-- FASE 2: VOTACIÓN DE 30s DEL MUTADOR -->
       <div id="phase-vote-mutator" class="hidden text-center">
-        <span class="text-xs uppercase font-bold text-pink-400 tracking-wider">Fase 2 • Condición Especial</span>
+        <span class="text-xs uppercase font-bold text-pink-400 tracking-wider">Fase 2 • 30 Segundos para el Mutador</span>
         <h2 class="font-arcade text-sm md:text-base text-white mt-2 mb-2">JUEGO ELEGIDO: <span id="chosen-game-title" class="text-cyan-400"></span></h2>
         <p class="text-xs text-gray-400 mb-5">
-          Votad el Mutador que cambiará las reglas de esta ronda:
+          Ahora tenéis 30 segundos para votar el Mutador que cambiará las reglas:
         </p>
 
         <div class="max-w-md mx-auto mb-6">
           <div class="flex justify-between items-center text-xs mb-1.5">
-            <span class="text-gray-400">Empezando juego en:</span>
-            <span id="mutator-vote-timer-text" class="font-arcade text-pink-400 text-sm">15s</span>
+            <span class="text-gray-400">Tiempo para votar mutador:</span>
+            <span id="mutator-vote-timer-text" class="font-arcade text-pink-400 text-sm">30s</span>
           </div>
           <div class="w-full bg-gray-800 h-2.5 rounded-full overflow-hidden">
             <div id="mutator-vote-progress" class="bg-pink-500 h-full transition-all duration-500" style="width: 100%"></div>
           </div>
         </div>
 
-        <div id="random-mutators-container" class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4"></div>
+        <div id="random-mutators-container" class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5"></div>
+
+        <button id="btn-skip-mutator-vote" onclick="hostSkipCurrentVote()"
+          class="hidden mx-auto text-xs bg-gray-800 hover:bg-gray-700 text-pink-300 border border-pink-500/40 px-4 py-2 rounded-lg transition">
+          ⏩ Empezar juego ya (Solo Líder)
+        </button>
       </div>
 
       <!-- FASE 3: MINIJUEGO INTERACTIVO EN VIVO -->
@@ -283,7 +291,7 @@
           </div>
           <div class="text-center">
             <span class="text-[11px] uppercase text-gray-400 font-bold">Tiempo de Ronda:</span>
-            <p id="active-game-timer" class="font-arcade text-sm text-yellow-400 mt-1">15s</p>
+            <p id="active-game-timer" class="font-arcade text-sm text-yellow-400 mt-1">20s</p>
           </div>
           <div class="text-right">
             <span class="text-[11px] uppercase text-gray-400 font-bold">Mutador Activo:</span>
@@ -291,12 +299,11 @@
           </div>
         </div>
 
-        <!-- Contenedor dinámico donde se dibuja y juega cada minijuego real -->
         <div id="interactive-minigame-stage" class="bg-[#12131A] border border-cyan-500/40 rounded-2xl p-6 md:p-8 min-h-[260px] flex flex-col items-center justify-center">
         </div>
       </div>
 
-      <!-- FASE 4: RESULTADOS AUTOMÁTICOS DE LA RONDA Y REPARTO DE PUNTOS -->
+      <!-- FASE 4: RESULTADOS AUTOMÁTICOS DE LA RONDA -->
       <div id="phase-round-results" class="hidden text-center py-4">
         <span class="text-xs uppercase font-bold text-yellow-400 tracking-wider">¡Fin de la Ronda! • Reparto Automático</span>
         <h2 id="winner-banner-text" class="font-arcade text-base md:text-lg text-white mt-2 mb-2">🏆 GANADOR: ---</h2>
@@ -305,7 +312,7 @@
         <div id="round-scoreboard-list" class="max-w-md mx-auto space-y-2 mb-6 text-left"></div>
 
         <p class="text-xs text-gray-400">
-          Siguiente ronda automática en <span id="next-round-countdown" class="font-arcade text-pink-400">6</span> segundos...
+          Siguiente ronda automática en <span id="next-round-countdown" class="font-arcade text-pink-400">8</span> segundos...
         </p>
       </div>
 
@@ -338,9 +345,9 @@
     const MINIGAMES_POOL = [
       { id: "reflex",   icon: "⚡", name: "Guerra de Reflejos", desc: "Espera a que la pantalla se ponga VERDE y haz clic lo más rápido posible." },
       { id: "typing",   icon: "⌨️", name: "Carrera de Teclado", desc: "Escribe la frase arcade exacta a toda velocidad antes que los demás." },
-      { id: "bomb",     icon: "💣", name: "Bomba de Palabras",  desc: "Escribe 3 palabras que contengan las letras pedidas antes de que explote." },
-      { id: "math",     icon: "🧮", name: "Cálculo Relámpago",  desc: "Resuelve 3 operaciones seguidas a máxima velocidad." },
-      { id: "sequence", icon: "🧠", name: "Secuencia Neón",     desc: "Memoriza el orden de los 4 colores neón y repítelo sin fallar." },
+      { id: "bomb",     icon: "💣", name: "Bomba de Palabras",  desc: "Escribe una palabra que contenga las letras pedidas antes de que explote." },
+      { id: "math",     icon: "🧮", name: "Cálculo Relámpago",  desc: "Resuelve la operación matemática antes que el resto de la sala." },
+      { id: "sequence", icon: "🧠", name: "Secuencia Neón",     desc: "Sigue el orden exacto de los 4 bloques neón sin equivocarte." },
       { id: "impostor", icon: "🕵️", name: "Caza al Impostor",   desc: "Encuentra cuál de los 4 códigos tiene un carácter infiltrado distinto." }
     ];
 
@@ -349,31 +356,43 @@
       { id: "mirror", name: "🌀 Modo Espejo",          desc: "El tablero o texto aparece invertido horizontalmente.", bonus: 40 },
       { id: "double", name: "💎 Ronda Bonus (x2 Pts)", desc: "El ganador de esta ronda recibe +50 puntos directos.", bonus: 50 },
       { id: "normal", name: "🛡️ Reglas Clásicas",      desc: "Sin trampas visuales en esta ronda.", bonus: 25 },
-      { id: "hard",   name: "🔥 Dificultad Extra",     desc: "Reto más largo y exigente para todos.", bonus: 45 }
+      { id: "hard",   name: "🔥 Dificultad Extra",     desc: "Reto de alta tensión con recompensa mejorada.", bonus: 45 }
     ];
+
+    const VOTE_GAME_SECONDS = 45;
+    const VOTE_MUTATOR_SECONDS = 30;
+
+    // Configuración STUN de Google para que los Chromebooks del mismo colegio puedan conectarse sin bloqueo
+    const PEER_CONFIG = {
+      debug: 1,
+      config: {
+        iceServers: [
+          { urls: "stun:stun.l.google.com:19302" },
+          { urls: "stun:stun1.l.google.com:19302" },
+          { urls: "stun:stun2.l.google.com:19302" }
+        ]
+      }
+    };
 
     let usersDB = [];
     let currentUser = null;
 
-    // ==========================================
-    // 2. RED MULTIJUGADOR ENTRE CHROMEBOOKS (PeerJS)
-    // ==========================================
     let peer = null;
     let isHost = false;
-    let hostConnection = null;      // Si soy invitado, mi conexión con el líder
-    let guestConnections = [];      // Si soy líder, lista de conexiones de mis amigos
+    let hostConnection = null;
+    let guestConnections = [];
 
     let roomState = {
       code: "",
       round: 1,
-      phase: "waiting", // waiting | vote_game | vote_mutator | playing | results
-      players: [],      // { username, isBot }
+      phase: "waiting",
+      players: [],
       threeGames: [],
       threeMutators: [],
       chosenGame: null,
       chosenMutator: null,
-      timeRemaining: 30,
-      scores: {}        // { username: scoreMs } (menor tiempo = mejor)
+      timeRemaining: VOTE_GAME_SECONDS,
+      scores: {}
     };
 
     let hostTimerInterval = null;
@@ -482,7 +501,7 @@
     }
 
     // ==========================================
-    // 3. CREACIÓN Y CONEXIÓN DE SALAS (HOST & AMIGOS)
+    // 2. CREACIÓN Y CONEXIÓN FIABLE ENTRE CHROMEBOOKS
     // ==========================================
     function generateRoomCode() {
       const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -491,10 +510,18 @@
       return code;
     }
 
+    function getPeerIdFromCode(code) {
+      return "arcade-classroom-room-" + code.trim().toLowerCase();
+    }
+
     function createNewRoom() {
       const code = generateRoomCode();
       isHost = true;
       guestConnections = [];
+
+      const createStatus = document.getElementById("create-room-status");
+      createStatus.textContent = "Abriendo sala en el servidor...";
+      createStatus.classList.remove("hidden");
 
       roomState = {
         code: code,
@@ -505,27 +532,48 @@
         threeMutators: [],
         chosenGame: null,
         chosenMutator: null,
-        timeRemaining: 30,
+        timeRemaining: VOTE_GAME_SECONDS,
         scores: {}
       };
 
       if (peer) peer.destroy();
-      // Creamos un canal PeerJS único con el código de la sala para que los amigos lo encuentren
-      peer = new Peer("ARCADE-CLASSROOM-2026-" + code);
+      peer = new Peer(getPeerIdFromCode(code), PEER_CONFIG);
 
       peer.on("open", () => {
-        document.getElementById("room-network-status").textContent = "● Sala Online Lista (Tus amigos ya pueden poner el código)";
+        createStatus.classList.add("hidden");
+        openWaitingRoomUI();
+        const netStatus = document.getElementById("room-network-status");
+        netStatus.textContent = "● SALA ONLINE LISTA (Tus amigos ya pueden poner el código)";
+        netStatus.className = "text-xs uppercase font-bold text-green-400";
       });
 
       peer.on("connection", (conn) => {
-        guestConnections.push(conn);
+        conn.on("open", () => {
+          if (!guestConnections.includes(conn)) {
+            guestConnections.push(conn);
+          }
+          // Enviar estado actual nada más abrir canal
+          conn.send({
+            type: "SYNC_STATE",
+            roomState: roomState,
+            usersDB: usersDB
+          });
+        });
+
         conn.on("data", (msg) => handleMessageOnHost(conn, msg));
+
         conn.on("close", () => {
           guestConnections = guestConnections.filter(c => c !== conn);
         });
       });
 
-      openWaitingRoomUI();
+      peer.on("error", (err) => {
+        if (err.type === "unavailable-id") {
+          createNewRoom(); // Si el código existía, genera otro automáticamente
+        } else {
+          createStatus.textContent = "Error de red: " + err.type;
+        }
+      });
     }
 
     function joinExistingRoom() {
@@ -533,67 +581,91 @@
       const statusEl = document.getElementById("join-room-status");
 
       if (code.length !== 4) {
-        statusEl.textContent = "El código debe tener 4 letras o números.";
+        statusEl.textContent = "Escribe las 4 letras/números del código.";
         statusEl.className = "text-xs text-red-400 mb-2 text-center";
         statusEl.classList.remove("hidden");
         return;
       }
 
       isHost = false;
-      statusEl.textContent = "Conectando con el Chromebook de tu amigo...";
+      statusEl.textContent = "Buscando la sala #" + code + "...";
       statusEl.className = "text-xs text-cyan-300 mb-2 text-center";
       statusEl.classList.remove("hidden");
 
       if (peer) peer.destroy();
-      peer = new Peer();
+      peer = new Peer(PEER_CONFIG);
 
       peer.on("open", () => {
-        const conn = peer.connect("ARCADE-CLASSROOM-2026-" + code, { reliable: true });
+        const conn = peer.connect(getPeerIdFromCode(code), { reliable: true });
+        let connected = false;
+
+        const timeout = setTimeout(() => {
+          if (!connected) {
+            statusEl.textContent = "Tiempo agotado. Verifica que tu amigo esté dentro de la Sala de Espera y el código sea exacto.";
+            statusEl.className = "text-xs text-red-400 mb-2 text-center";
+          }
+        }, 7000);
 
         conn.on("open", () => {
+          connected = true;
+          clearTimeout(timeout);
           hostConnection = conn;
+          roomState.code = code;
           statusEl.classList.add("hidden");
+
           conn.send({
             type: "JOIN_ROOM",
-            username: currentUser.username,
-            usersDB: usersDB
+            username: currentUser.username
           });
+
           openWaitingRoomUI();
+          const netStatus = document.getElementById("room-network-status");
+          netStatus.textContent = "● CONECTADO EN VIVO CON EL LÍDER DE LA SALA";
+          netStatus.className = "text-xs uppercase font-bold text-green-400";
         });
 
         conn.on("data", (msg) => handleMessageOnGuest(msg));
 
-        conn.on("error", () => {
-          statusEl.textContent = "No se pudo conectar. Comprueba el código.";
-          statusEl.className = "text-xs text-red-400 mb-2 text-center";
+        conn.on("close", () => {
+          alert("El líder ha cerrado la sala.");
+          leaveRoom();
+          showLobby();
         });
       });
 
-      peer.on("error", () => {
-        statusEl.textContent = "Sala no encontrada. Asegúrate de que tu amigo la tiene abierta.";
+      peer.on("error", (err) => {
+        statusEl.textContent = "No se encontró la sala #" + code + " (" + err.type + ").";
         statusEl.className = "text-xs text-red-400 mb-2 text-center";
       });
     }
 
     function handleMessageOnHost(conn, msg) {
       if (msg.type === "JOIN_ROOM") {
-        const exists = roomState.players.some(p => p.username === msg.username);
-        if (!exists) {
-          roomState.players.push({ username: msg.username, isBot: false });
+        let guestName = msg.username;
+        // Si el amigo inició sesión con la misma cuenta que el líder, le añade un "_2" para que no choquen
+        if (roomState.players.some(p => p.username === guestName)) {
+          guestName = guestName + "_2";
         }
-        broadcastStateFromHost();
+        roomState.players.push({ username: guestName, isBot: false });
         renderRoomPlayers();
+        broadcastStateFromHost();
       } else if (msg.type === "CAST_VOTE_GAME") {
+        if ( msg.prevIndex !== null && roomState.threeGames[msg.prevIndex] ) {
+          roomState.threeGames[msg.prevIndex].votes = Math.max(0, roomState.threeGames[msg.prevIndex].votes - 1);
+        }
         if (roomState.threeGames[msg.index]) {
           roomState.threeGames[msg.index].votes++;
-          broadcastStateFromHost();
           renderThreeGamesCards();
+          broadcastStateFromHost();
         }
       } else if (msg.type === "CAST_VOTE_MUTATOR") {
+        if ( msg.prevIndex !== null && roomState.threeMutators[msg.prevIndex] ) {
+          roomState.threeMutators[msg.prevIndex].votes = Math.max(0, roomState.threeMutators[msg.prevIndex].votes - 1);
+        }
         if (roomState.threeMutators[msg.index]) {
           roomState.threeMutators[msg.index].votes++;
-          broadcastStateFromHost();
           renderThreeMutatorsCards();
+          broadcastStateFromHost();
         }
       } else if (msg.type === "SUBMIT_SCORE") {
         roomState.scores[msg.username] = msg.scoreMs;
@@ -622,21 +694,20 @@
         usersDB: usersDB
       };
       guestConnections.forEach(conn => {
-        if (conn.open) conn.send(packet);
+        if (conn && conn.open) conn.send(packet);
       });
     }
 
     function openWaitingRoomUI() {
       document.getElementById("room-setup-panel").classList.add("hidden");
       document.getElementById("room-waiting-panel").classList.remove("hidden");
-      document.getElementById("display-room-code").textContent = roomState.code || document.getElementById("join-code-input").value.toUpperCase();
+      document.getElementById("display-room-code").textContent = roomState.code;
 
-      // Solo el creador de la sala puede añadir bots o pulsar empezar
       document.getElementById("btn-add-bot").style.display = isHost ? "inline-block" : "none";
       document.getElementById("btn-start-match").style.display = isHost ? "block" : "none";
       document.getElementById("waiting-room-hint").textContent = isHost
-        ? "Como líder de la sala, puedes añadir Bots o empezar cuando entren tus amigos."
-        : "Conectado a la sala de tu amigo. Esperando a que el líder inicie la ronda...";
+        ? "Espera a que tus amigos aparezcan en la lista o añade Bots antes de empezar."
+        : "Ya estás dentro de la sala. Cuando el líder pulse empezar, pasaréis todos a la votación.";
 
       renderRoomPlayers();
     }
@@ -679,18 +750,17 @@
           </div>
           <span class="text-[10px] px-2 py-0.5 rounded ${
             idx === 0 ? 'bg-pink-500/20 text-pink-300' : p.isBot ? 'bg-cyan-500/20 text-cyan-300' : 'bg-green-500/20 text-green-300'
-          }">${idx === 0 ? 'Líder' : p.isBot ? 'BOT' : 'Amigo'}</span>
+          }">${idx === 0 ? 'Líder' : p.isBot ? 'BOT' : 'Online'}</span>
         `;
         grid.appendChild(card);
       });
     }
 
     // ==========================================
-    // 4. BUCLE AUTOMÁTICO DE RONDAS Y VOTACIONES
+    // 3. VOTACIONES CON TIEMPO COMPLETO (45s y 30s)
     // ==========================================
     function hostStartMatch() {
       if (!isHost) return;
-      // Si el jugador está solo y no añadió amigos ni bots, añadimos 2 bots automáticos para que pueda competir
       if (roomState.players.length === 1) {
         addBotToRoom();
         addBotToRoom();
@@ -698,10 +768,15 @@
       startGameVotePhaseOnHost();
     }
 
+    function hostSkipCurrentVote() {
+      if (!isHost) return;
+      roomState.timeRemaining = 1;
+    }
+
     function startGameVotePhaseOnHost() {
       clearInterval(hostTimerInterval);
       roomState.phase = "vote_game";
-      roomState.timeRemaining = 30;
+      roomState.timeRemaining = VOTE_GAME_SECONDS;
       roomState.threeGames = [...MINIGAMES_POOL]
         .sort(() => 0.5 - Math.random())
         .slice(0, 3)
@@ -711,24 +786,18 @@
       enterPhaseUI("vote_game");
       broadcastStateFromHost();
 
-      // Los bots votan automáticamente entre el segundo 28 y 24
       const botsCount = roomState.players.filter(p => p.isBot).length;
 
       hostTimerInterval = setInterval(() => {
         roomState.timeRemaining--;
 
-        if (roomState.timeRemaining === 27 && botsCount > 0) {
+        // Los bots votan de forma escalonada sin cortar tu tiempo de votación
+        if (roomState.timeRemaining === VOTE_GAME_SECONDS - 4 && botsCount > 0) {
           for (let i = 0; i < botsCount; i++) {
             const rIdx = Math.floor(Math.random() * 3);
             roomState.threeGames[rIdx].votes++;
           }
           renderThreeGamesCards();
-        }
-
-        // Si ya están todos los votos emitidos, acelera a 2 segundos para no esperar los 30s enteros
-        const totalVotes = roomState.threeGames.reduce((sum, g) => sum + g.votes, 0);
-        if (totalVotes >= roomState.players.length && roomState.timeRemaining > 2) {
-          roomState.timeRemaining = 2;
         }
 
         updateVoteTimersUI();
@@ -745,7 +814,7 @@
     function startMutatorVotePhaseOnHost() {
       clearInterval(hostTimerInterval);
       roomState.phase = "vote_mutator";
-      roomState.timeRemaining = 15;
+      roomState.timeRemaining = VOTE_MUTATOR_SECONDS;
       roomState.threeMutators = [...MUTATORS_POOL]
         .sort(() => 0.5 - Math.random())
         .slice(0, 3)
@@ -760,17 +829,12 @@
       hostTimerInterval = setInterval(() => {
         roomState.timeRemaining--;
 
-        if (roomState.timeRemaining === 13 && botsCount > 0) {
+        if (roomState.timeRemaining === VOTE_MUTATOR_SECONDS - 4 && botsCount > 0) {
           for (let i = 0; i < botsCount; i++) {
             const rIdx = Math.floor(Math.random() * 3);
             roomState.threeMutators[rIdx].votes++;
           }
           renderThreeMutatorsCards();
-        }
-
-        const totalVotes = roomState.threeMutators.reduce((sum, m) => sum + m.votes, 0);
-        if (totalVotes >= roomState.players.length && roomState.timeRemaining > 2) {
-          roomState.timeRemaining = 2;
         }
 
         updateVoteTimersUI();
@@ -788,14 +852,12 @@
       clearInterval(hostTimerInterval);
       roomState.phase = "playing";
       const isShort = roomState.chosenMutator && roomState.chosenMutator.id === "speed";
-      roomState.timeRemaining = isShort ? 10 : 16;
+      roomState.timeRemaining = isShort ? 12 : 20;
       roomState.scores = {};
 
-      // Calcular automáticamente tiempos realistas para los Bots de la sala
       roomState.players.forEach(p => {
         if (p.isBot) {
-          // Los bots tardan entre 3.2 y 9.5 segundos
-          roomState.scores[p.username] = Math.floor(3200 + Math.random() * 6300);
+          roomState.scores[p.username] = Math.floor(3800 + Math.random() * 7000);
         }
       });
 
@@ -825,14 +887,12 @@
       clearInterval(hostTimerInterval);
       roomState.phase = "results";
 
-      // Quien no haya terminado a tiempo recibe penalización (99999 ms)
       roomState.players.forEach(p => {
         if (roomState.scores[p.username] === undefined) {
           roomState.scores[p.username] = 99999;
         }
       });
 
-      // Ordenar por quién completó el minijuego en menos tiempo
       const sortedPlayers = [...roomState.players].sort(
         (a, b) => roomState.scores[a.username] - roomState.scores[b.username]
       );
@@ -840,19 +900,18 @@
       const winner = sortedPlayers[0];
       const reward = roomState.chosenMutator ? roomState.chosenMutator.bonus : 25;
 
-      // SUMAR PUNTOS AUTOMÁTICAMENTE AL GANADOR EN LA BASE DE DATOS GLOBAL
-      const winnerInDB = usersDB.find(u => u.username === winner.username);
+      const cleanWinnerName = winner.username.replace("_2", "");
+      const winnerInDB = usersDB.find(u => u.username === cleanWinnerName);
       if (winnerInDB) {
         winnerInDB.points += reward;
       }
       saveDatabase();
       updateHeaderAndLeaderboard();
 
-      roomState.timeRemaining = 6;
+      roomState.timeRemaining = 8;
       enterPhaseUI("results");
       broadcastStateFromHost();
 
-      // Cuenta atrás automática de 6 segundos para lanzar la siguiente ronda
       hostTimerInterval = setInterval(() => {
         roomState.timeRemaining--;
         updateVoteTimersUI();
@@ -866,11 +925,13 @@
     }
 
     // ==========================================
-    // 5. SINCRONIZACIÓN DE INTERFAZ (HOST & INVITADOS)
+    // 4. INTERFAZ SINCRONIZADA
     // ==========================================
     function syncGuestUI(prevPhase, newPhase) {
       if (newPhase === "waiting") {
-        renderRoomPlayers();
+        document.getElementById("round-flow-screen").classList.add("hidden");
+        document.getElementById("lobby-screen").classList.remove("hidden");
+        openWaitingRoomUI();
         return;
       }
       if (prevPhase !== newPhase) {
@@ -896,6 +957,9 @@
       document.getElementById("phase-play-game").classList.toggle("hidden", phase !== "playing");
       document.getElementById("phase-round-results").classList.toggle("hidden", phase !== "results");
 
+      document.getElementById("btn-skip-game-vote").classList.toggle("hidden", !isHost);
+      document.getElementById("btn-skip-mutator-vote").classList.toggle("hidden", !isHost);
+
       if (phase === "vote_game") {
         renderThreeGamesCards();
       } else if (phase === "vote_mutator") {
@@ -912,10 +976,10 @@
     function updateVoteTimersUI() {
       if (roomState.phase === "vote_game") {
         document.getElementById("game-vote-timer-text").textContent = `${roomState.timeRemaining}s`;
-        document.getElementById("game-vote-progress").style.width = `${(roomState.timeRemaining / 30) * 100}%`;
+        document.getElementById("game-vote-progress").style.width = `${(roomState.timeRemaining / VOTE_GAME_SECONDS) * 100}%`;
       } else if (roomState.phase === "vote_mutator") {
         document.getElementById("mutator-vote-timer-text").textContent = `${roomState.timeRemaining}s`;
-        document.getElementById("mutator-vote-progress").style.width = `${(roomState.timeRemaining / 15) * 100}%`;
+        document.getElementById("mutator-vote-progress").style.width = `${(roomState.timeRemaining / VOTE_MUTATOR_SECONDS) * 100}%`;
       } else if (roomState.phase === "playing") {
         document.getElementById("active-game-timer").textContent = `${roomState.timeRemaining}s`;
       } else if (roomState.phase === "results") {
@@ -923,15 +987,21 @@
       }
     }
 
+    // Ahora puedes cambiar tu voto todas las veces que quieras durante los 45s
     function castGameVote(idx) {
-      if (myVotedGameIdx !== null) return;
+      if (myVotedGameIdx === idx) return;
+      const prev = myVotedGameIdx;
       myVotedGameIdx = idx;
+
       if (isHost) {
+        if (prev !== null && roomState.threeGames[prev]) {
+          roomState.threeGames[prev].votes = Math.max(0, roomState.threeGames[prev].votes - 1);
+        }
         roomState.threeGames[idx].votes++;
         renderThreeGamesCards();
         broadcastStateFromHost();
       } else if (hostConnection) {
-        hostConnection.send({ type: "CAST_VOTE_GAME", index: idx });
+        hostConnection.send({ type: "CAST_VOTE_GAME", index: idx, prevIndex: prev });
       }
     }
 
@@ -958,7 +1028,7 @@
             <p class="text-xs text-gray-400">${game.desc}</p>
           </div>
           <div class="mt-4 pt-3 border-t border-gray-800 text-xs font-bold ${isSelected ? "text-cyan-300" : "text-gray-400"}">
-            ${isSelected ? "✓ Voto registrado" : "Votar este juego →"}
+            ${isSelected ? "✓ Tu voto actual (puedes cambiarlo)" : "Votar este juego →"}
           </div>
         `;
         container.appendChild(card);
@@ -966,14 +1036,19 @@
     }
 
     function castMutatorVote(idx) {
-      if (myVotedMutatorIdx !== null) return;
+      if (myVotedMutatorIdx === idx) return;
+      const prev = myVotedMutatorIdx;
       myVotedMutatorIdx = idx;
+
       if (isHost) {
+        if (prev !== null && roomState.threeMutators[prev]) {
+          roomState.threeMutators[prev].votes = Math.max(0, roomState.threeMutators[prev].votes - 1);
+        }
         roomState.threeMutators[idx].votes++;
         renderThreeMutatorsCards();
         broadcastStateFromHost();
       } else if (hostConnection) {
-        hostConnection.send({ type: "CAST_VOTE_MUTATOR", index: idx });
+        hostConnection.send({ type: "CAST_VOTE_MUTATOR", index: idx, prevIndex: prev });
       }
     }
 
@@ -1000,7 +1075,7 @@
             <p class="text-xs text-gray-400">${mut.desc}</p>
           </div>
           <div class="mt-4 pt-3 border-t border-gray-800 text-xs font-bold ${isSelected ? "text-pink-300" : "text-gray-400"}">
-            ${isSelected ? "✓ Mutador votado" : "Votar mutador →"}
+            ${isSelected ? "✓ Tu voto actual (puedes cambiarlo)" : "Votar mutador →"}
           </div>
         `;
         container.appendChild(card);
@@ -1008,7 +1083,7 @@
     }
 
     // ==========================================
-    // 6. LOS 6 MINIJUEGOS REALES AUTOMATIZADOS
+    // 5. MINIJUEGOS BASE
     // ==========================================
     let gameStartTime = 0;
 
@@ -1048,7 +1123,6 @@
 
       const stage = document.getElementById("interactive-minigame-stage");
       stage.innerHTML = "";
-      // Si salió el mutador Modo Espejo, volteamos el escenario
       stage.classList.toggle("flip-invert", mut.id === "mirror");
 
       if (game.id === "reflex") buildReflexGame(stage);
@@ -1059,7 +1133,6 @@
       else buildImpostorGame(stage);
     }
 
-    // MINIJUEGO 1: GUERRA DE REFLEJOS
     function buildReflexGame(stage) {
       let ready = false;
       stage.innerHTML = `
@@ -1083,7 +1156,7 @@
       box.onclick = () => {
         if (!ready) {
           clearTimeout(timer);
-          submitMyGameResult(12000); // Penalización por pulsar antes
+          submitMyGameResult(12000);
         } else {
           const reaction = Math.floor(performance.now() - greenTimestamp) + 2500;
           submitMyGameResult(reaction);
@@ -1091,7 +1164,6 @@
       };
     }
 
-    // MINIJUEGO 2: CARRERA DE TECLADO
     function buildTypingGame(stage) {
       const phrases = [
         "arcade classroom mola mucho",
@@ -1117,7 +1189,6 @@
       };
     }
 
-    // MINIJUEGO 3: BOMBA DE PALABRAS
     function buildBombGame(stage) {
       const syllables = ["AR", "CA", "TO", "RE", "PA", "ME", "SO", "LU"];
       const syl = syllables[Math.floor(Math.random() * syllables.length)];
@@ -1145,7 +1216,6 @@
       };
     }
 
-    // MINIJUEGO 4: CÁLCULO RELÁMPAGO
     function buildMathGame(stage) {
       const a = Math.floor(5 + Math.random() * 15);
       const b = Math.floor(4 + Math.random() * 12);
@@ -1173,7 +1243,6 @@
       };
     }
 
-    // MINIJUEGO 5: SECUENCIA NEÓN
     function buildSequenceGame(stage) {
       const symbols = ["🟦", "🟥", "🟨", "🟩"];
       const targetSeq = [...symbols].sort(() => 0.5 - Math.random());
@@ -1205,7 +1274,6 @@
       });
     }
 
-    // MINIJUEGO 6: CAZA AL IMPOSTOR
     function buildImpostorGame(stage) {
       const baseCode = "X8B-88B-X8B";
       const impostorCode = "X8B-8BB-X8B";
@@ -1224,7 +1292,7 @@
           if (i === winnerIdx) {
             submitMyGameResult(Math.floor(performance.now() - gameStartTime));
           } else {
-            gameStartTime -= 2000; // Penalización de +2s por fallar
+            gameStartTime -= 2000;
             btn.classList.add("border-red-500", "opacity-50");
           }
         };
@@ -1232,9 +1300,6 @@
       }
     }
 
-    // ==========================================
-    // 7. PODIO AUTOMÁTICO DE LA RONDA
-    // ==========================================
     function renderRoundResultsUI() {
       updateHeaderAndLeaderboard();
 
