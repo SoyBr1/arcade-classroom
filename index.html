@@ -100,10 +100,10 @@
         <!-- SUB-VISTA A: CREAR O UNIRSE A SALA -->
         <div id="room-setup-panel" class="bg-[#181A24] p-6 md:p-8 rounded-2xl neon-border-cyan h-full flex flex-col justify-between">
           <div>
-            <span class="text-xs uppercase font-bold text-pink-400 tracking-wider">Multijugador Real • Pinturillo & Gartic</span>
+            <span class="text-xs uppercase font-bold text-pink-400 tracking-wider">Multijugador Real • Pinturillo & Gartic Phone</span>
             <h2 class="font-arcade text-lg text-white mt-2 mb-3">CENTRAL DE SALAS</h2>
             <p class="text-gray-400 text-sm mb-6">
-              Crea una sala para jugar con tus amigos o añade <strong>Bots</strong> para probar el lienzo de Pinturillo Neón.
+              Crea una sala para jugar con tus amigos o añade <strong>Bots</strong> para probar tanto <strong>Pinturillo Neón</strong> como <strong>Teléfono Caótico (Gartic)</strong>.
             </p>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -113,7 +113,7 @@
                   <div class="text-3xl mb-3">📡</div>
                   <h3 class="font-bold text-white text-base mb-1">Crear Sala Online</h3>
                   <p class="text-xs text-gray-400 mb-4">
-                    Abre una sala nueva para tu grupo de clase o para entrenar con bots.
+                    Abre una sala nueva para tu grupo de clase o para jugar con bots.
                   </p>
                   <p id="create-room-status" class="text-xs text-cyan-300 hidden mb-3"></p>
                 </div>
@@ -144,8 +144,8 @@
           </div>
 
           <div class="mt-8 pt-4 border-t border-gray-800 flex flex-wrap justify-between items-center text-xs text-gray-400 gap-2">
-            <span>🎨 Pinturillo Neón: Listo para jugar</span>
-            <span>📞 Teléfono Caótico (Gartic): Siguiente paso</span>
+            <span>🎨 Pinturillo Neón: Activo</span>
+            <span>📞 Teléfono Caótico (Gartic): Activo</span>
           </div>
         </div>
 
@@ -229,7 +229,7 @@
         <span class="text-xs uppercase font-bold text-cyan-400 tracking-wider">Fase 1 • 45 Segundos para decidir</span>
         <h2 class="font-arcade text-base md:text-lg text-white mt-2 mb-2">VOTAD EL MINIJUEGO</h2>
         <p class="text-xs text-gray-400 mb-5">
-          Elige entre los minijuegos de dibujo del catálogo actual:
+          Elige entre <strong>Pinturillo Neón</strong> o <strong>Teléfono Caótico (Gartic)</strong>:
         </p>
 
         <div class="max-w-md mx-auto mb-6">
@@ -276,16 +276,16 @@
         </button>
       </div>
 
-      <!-- FASE 3: MINIJUEGO INTERACTIVO EN VIVO (PINTURILLO NEÓN) -->
+      <!-- FASE 3: MINIJUEGO INTERACTIVO EN VIVO -->
       <div id="phase-play-game" class="hidden text-center">
         <div class="bg-[#12131A] p-3.5 rounded-xl border border-gray-800 mb-4 flex flex-wrap justify-between items-center gap-4">
           <div class="text-left">
             <span class="text-[10px] uppercase text-gray-400 font-bold">Minijuego:</span>
             <h3 id="active-game-header" class="font-arcade text-xs text-cyan-400 mt-0.5">---</h3>
           </div>
-          <div class="text-center">
+          <div id="global-round-timer-box" class="text-center">
             <span class="text-[10px] uppercase text-gray-400 font-bold">Tiempo restante:</span>
-            <p id="active-game-timer" class="font-arcade text-sm text-yellow-400 mt-0.5">60s</p>
+            <p id="active-game-timer" class="font-arcade text-sm text-yellow-400 mt-0.5">65s</p>
           </div>
           <div class="text-right">
             <span class="text-[10px] uppercase text-gray-400 font-bold">Mutador Activo:</span>
@@ -314,8 +314,9 @@
 
   </main>
 
-  <!-- Cargamos nuestro archivo dedicado de Pinturillo Neón -->
+  <!-- Cargamos los dos minijuegos completos -->
   <script src="pinturillo.js"></script>
+  <script src="gartic.js"></script>
 
   <script>
     // ==========================================
@@ -339,31 +340,29 @@
       { username: "chrono_knight", seed: "tiempo24",     points: 0 }
     ];
 
-    // Solo los 2 juegos solicitados por ahora
     const MINIGAMES_POOL = [
       {
         id: "pinturillo",
         icon: "🎨",
         name: "Pinturillo Neón",
-        desc: "Uno dibuja la palabra secreta en el lienzo real y los demás compiten por adivinarla primero en el chat.",
+        desc: "Uno dibuja la palabra secreta en el lienzo blanco y los demás compiten por adivinarla primero en el chat.",
         ready: true
       },
       {
         id: "gartic",
         icon: "📞",
         name: "Teléfono Caótico (Gartic)",
-        desc: "Escribe una frase absurda, pásala para que la dibujen y adivina qué dibujó el anterior. (Próximo paso)",
-        ready: false
+        desc: "Inventa una frase absurda, dibuja la del compañero, adivina el dibujo del anterior y votad el álbum final.",
+        ready: true
       }
     ];
 
-    // Mutadores reales adaptados al lienzo de Pinturillo
     const MUTATORS_POOL = [
       { id: "normal",     name: "🛡️ Lienzo Clásico",     desc: "Todos los colores y pinceles disponibles.", bonus: 25 },
       { id: "earthquake", name: "🌀 Pincel Terremoto",   desc: "El trazo del dibujante tiembla mientras dibuja.", bonus: 35 },
       { id: "blind",      name: "🕶️ Modo A Ciegas",      desc: "El dibujante no ve su trazo hasta soltar el botón.", bonus: 45 },
-      { id: "twocolors",  name: "🎨 Solo 2 Colores",     desc: "Paleta bloqueada únicamente a Blanco y Cian.", bonus: 30 },
-      { id: "double",     name: "💎 Ronda Bonus (x2)",   desc: "Recompensa doble de puntos para el ganador.", bonus: 50 }
+      { id: "twocolors",  name: "🎨 Solo 2 Colores",     desc: "Paleta bloqueada únicamente a Negro y Azul.", bonus: 30 },
+      { id: "double",     name: "💎 Ronda Bonus (x2)",   desc: "Recompensa doble de puntos para los ganadores.", bonus: 50 }
     ];
 
     const VOTE_GAME_SECONDS = 45;
@@ -399,7 +398,8 @@
       chosenGame: null,
       chosenMutator: null,
       timeRemaining: VOTE_GAME_SECONDS,
-      roundPointsEarned: {}
+      roundPointsEarned: {},
+      roundSummaryText: ""
     };
 
     let hostTimerInterval = null;
@@ -460,6 +460,7 @@
 
     function showLobby() {
       if (typeof clearPinturilloTimers === "function") clearPinturilloTimers();
+      if (typeof clearGarticTimers === "function") clearGarticTimers();
       document.getElementById("login-screen").classList.add("hidden");
       document.getElementById("round-flow-screen").classList.add("hidden");
       document.getElementById("lobby-screen").classList.remove("hidden");
@@ -525,9 +526,15 @@
 
     window.sendPinturilloPacket = function(packet) {
       if (isHost) {
-        guestConnections.forEach(conn => {
-          if (conn && conn.open) conn.send(packet);
-        });
+        guestConnections.forEach(conn => { if (conn && conn.open) conn.send(packet); });
+      } else if (hostConnection && hostConnection.open) {
+        hostConnection.send(packet);
+      }
+    };
+
+    window.sendGarticPacket = function(packet) {
+      if (isHost) {
+        guestConnections.forEach(conn => { if (conn && conn.open) conn.send(packet); });
       } else if (hostConnection && hostConnection.open) {
         hostConnection.send(packet);
       }
@@ -552,7 +559,8 @@
         chosenGame: null,
         chosenMutator: null,
         timeRemaining: VOTE_GAME_SECONDS,
-        roundPointsEarned: {}
+        roundPointsEarned: {},
+        roundSummaryText: ""
       };
 
       if (peer) peer.destroy();
@@ -620,11 +628,14 @@
 
     function handleMessageOnHost(conn, msg) {
       if (msg.type && msg.type.startsWith("PINTURILLO_")) {
-        // Reenviar trazos/chat de Pinturillo a los demás invitados y procesarlo en el Host
-        guestConnections.forEach(c => {
-          if (c !== conn && c.open) c.send(msg);
-        });
+        guestConnections.forEach(c => { if (c !== conn && c.open) c.send(msg); });
         handlePinturilloNetworkPacket(msg, roomState, true, getPinturilloHelpers());
+        return;
+      }
+
+      if (msg.type && msg.type.startsWith("GARTIC_")) {
+        const stage = document.getElementById("interactive-minigame-stage");
+        handleGarticNetworkPacket(msg, stage, roomState, currentUser, true, getGarticHelpers());
         return;
       }
 
@@ -661,6 +672,12 @@
         return;
       }
 
+      if (msg.type && msg.type.startsWith("GARTIC_")) {
+        const stage = document.getElementById("interactive-minigame-stage");
+        handleGarticNetworkPacket(msg, stage, roomState, currentUser, false, getGarticHelpers());
+        return;
+      }
+
       if (msg.type === "SYNC_STATE") {
         const prevPhase = roomState.phase;
         roomState = msg.roomState;
@@ -676,9 +693,7 @@
     function broadcastStateFromHost() {
       if (!isHost) return;
       const packet = { type: "SYNC_STATE", roomState: roomState, usersDB: usersDB };
-      guestConnections.forEach(conn => {
-        if (conn && conn.open) conn.send(packet);
-      });
+      guestConnections.forEach(conn => { if (conn && conn.open) conn.send(packet); });
     }
 
     function openWaitingRoomUI() {
@@ -694,6 +709,7 @@
     function leaveRoom() {
       clearInterval(hostTimerInterval);
       if (typeof clearPinturilloTimers === "function") clearPinturilloTimers();
+      if (typeof clearGarticTimers === "function") clearGarticTimers();
       if (peer) peer.destroy();
       peer = null;
       hostConnection = null;
@@ -756,6 +772,8 @@
     function startGameVotePhaseOnHost() {
       clearInterval(hostTimerInterval);
       if (typeof clearPinturilloTimers === "function") clearPinturilloTimers();
+      if (typeof clearGarticTimers === "function") clearGarticTimers();
+
       roomState.phase = "vote_game";
       roomState.timeRemaining = VOTE_GAME_SECONDS;
       roomState.threeGames = MINIGAMES_POOL.map(g => ({ ...g, votes: 0 }));
@@ -770,8 +788,10 @@
         roomState.timeRemaining--;
 
         if (roomState.timeRemaining === VOTE_GAME_SECONDS - 3 && botsCount > 0) {
-          // Los bots votan por Pinturillo Neón (índice 0) porque está listo para jugar
-          roomState.threeGames[0].votes += botsCount;
+          for (let i = 0; i < botsCount; i++) {
+            const rIdx = Math.floor(Math.random() * roomState.threeGames.length);
+            roomState.threeGames[rIdx].votes++;
+          }
           renderThreeGamesCards();
         }
 
@@ -779,7 +799,8 @@
         broadcastStateFromHost();
 
         if (roomState.timeRemaining <= 0) {
-          roomState.chosenGame = roomState.threeGames[0]; // Pinturillo Neón
+          const sorted = [...roomState.threeGames].sort((a, b) => b.votes - a.votes);
+          roomState.chosenGame = sorted[0];
           startMutatorVotePhaseOnHost();
         }
       }, 1000);
@@ -829,11 +850,9 @@
           const mult = (roomState.chosenMutator && roomState.chosenMutator.id === "double") ? 2 : 1;
           roomState.roundPointsEarned[username] = (roomState.roundPointsEarned[username] || 0) + (bonusPts * mult);
 
-          // El dibujante también gana +15 pts por cada persona que adivina su dibujo
           const drawerName = pinturilloState.drawerUsername;
           roomState.roundPointsEarned[drawerName] = (roomState.roundPointsEarned[drawerName] || 0) + 15;
 
-          // Si todos los adivinadores posibles ya acertaron, cerramos la ronda en 3 segundos
           const maxGuessers = roomState.players.length - 1;
           if (totalGuessedCount >= maxGuessers && roomState.timeRemaining > 3) {
             roomState.timeRemaining = 3;
@@ -842,35 +861,60 @@
       };
     }
 
+    function getGarticHelpers() {
+      return {
+        onGarticFinished: (chains, votesPerChain) => {
+          if (!isHost) return;
+          const mult = (roomState.chosenMutator && roomState.chosenMutator.id === "double") ? 2 : 1;
+
+          chains.forEach((chain, idx) => {
+            const votes = votesPerChain[idx] || 0;
+            if (votes > 0) {
+              const pts = votes * 20 * mult;
+              roomState.roundPointsEarned[chain.owner] = (roomState.roundPointsEarned[chain.owner] || 0) + pts;
+            }
+          });
+
+          roomState.roundSummaryText = "¡Álbumes del Teléfono Caótico completados!";
+          finishRoundAndAwardPointsOnHost();
+        }
+      };
+    }
+
     function startPlayingPhaseOnHost() {
       clearInterval(hostTimerInterval);
       roomState.phase = "playing";
-      roomState.timeRemaining = PINTURILLO_ROUND_SECONDS;
       roomState.roundPointsEarned = {};
-      roomState.players.forEach(p => {
-        roomState.roundPointsEarned[p.username] = 0;
-      });
+      roomState.roundSummaryText = "";
+      roomState.players.forEach(p => { roomState.roundPointsEarned[p.username] = 0; });
+
+      const isGartic = roomState.chosenGame.id === "gartic";
+      roomState.timeRemaining = isGartic ? 99 : PINTURILLO_ROUND_SECONDS;
 
       enterPhaseUI("playing");
       broadcastStateFromHost();
 
-      hostTimerInterval = setInterval(() => {
-        roomState.timeRemaining--;
-        updateVoteTimersUI();
-        broadcastStateFromHost();
+      // Pinturillo usa el temporizador global de ronda; Gartic usa sus propios temporizadores por fase
+      if (!isGartic) {
+        hostTimerInterval = setInterval(() => {
+          roomState.timeRemaining--;
+          updateVoteTimersUI();
+          broadcastStateFromHost();
 
-        if (roomState.timeRemaining <= 0) {
-          finishRoundAndAwardPointsOnHost();
-        }
-      }, 1000);
+          if (roomState.timeRemaining <= 0) {
+            roomState.roundSummaryText = `La palabra secreta era: ${pinturilloState.secretWord || "---"}`;
+            finishRoundAndAwardPointsOnHost();
+          }
+        }, 1000);
+      }
     }
 
     function finishRoundAndAwardPointsOnHost() {
       clearInterval(hostTimerInterval);
       if (typeof clearPinturilloTimers === "function") clearPinturilloTimers();
+      if (typeof clearGarticTimers === "function") clearGarticTimers();
       roomState.phase = "results";
 
-      // Sumar los puntos ganados en esta ronda al Ranking Global de cada jugador
       Object.entries(roomState.roundPointsEarned).forEach(([pName, pts]) => {
         const cleanName = pName.replace("_2", "");
         const userInDB = usersDB.find(u => u.username === cleanName);
@@ -945,8 +989,15 @@
         document.getElementById("active-game-header").textContent = `${game.icon} ${game.name}`;
         document.getElementById("active-mutator-header").textContent = `${mut.name}`;
 
+        const isGartic = game.id === "gartic";
+        document.getElementById("global-round-timer-box").classList.toggle("hidden", isGartic);
+
         const stage = document.getElementById("interactive-minigame-stage");
-        initPinturilloGame(stage, roomState, currentUser, isHost, getPinturilloHelpers());
+        if (isGartic) {
+          initGarticGame(stage, roomState, currentUser, isHost, getGarticHelpers());
+        } else {
+          initPinturilloGame(stage, roomState, currentUser, isHost, getPinturilloHelpers());
+        }
       } else if (phase === "results") {
         renderRoundResultsUI();
       }
@@ -960,7 +1011,7 @@
       } else if (roomState.phase === "vote_mutator") {
         document.getElementById("mutator-vote-timer-text").textContent = `${roomState.timeRemaining}s`;
         document.getElementById("mutator-vote-progress").style.width = `${(roomState.timeRemaining / VOTE_MUTATOR_SECONDS) * 100}%`;
-      } else if (roomState.phase === "playing") {
+      } else if (roomState.phase === "playing" && roomState.chosenGame.id !== "gartic") {
         document.getElementById("active-game-timer").textContent = `${roomState.timeRemaining}s`;
       } else if (roomState.phase === "results") {
         document.getElementById("next-round-countdown").textContent = roomState.timeRemaining;
@@ -968,7 +1019,6 @@
     }
 
     function castGameVote(idx) {
-      if (!roomState.threeGames[idx].ready) return;
       if (myVotedGameIdx === idx) return;
       const prev = myVotedGameIdx;
       myVotedGameIdx = idx;
@@ -992,32 +1042,23 @@
       roomState.threeGames.forEach((game, idx) => {
         const isSelected = myVotedGameIdx === idx;
         const card = document.createElement("button");
-        card.disabled = !game.ready;
         card.onclick = () => castGameVote(idx);
         card.className = `p-5 rounded-2xl text-left transition flex flex-col justify-between border ${
-          !game.ready
-            ? "bg-[#12131A]/50 border-gray-800/60 opacity-60 cursor-not-allowed"
-            : isSelected
-            ? "bg-cyan-500/20 border-cyan-400"
-            : "bg-[#12131A] border-gray-800 hover:border-cyan-500/50"
+          isSelected ? "bg-cyan-500/20 border-cyan-400" : "bg-[#12131A] border-gray-800 hover:border-cyan-500/50"
         }`;
         card.innerHTML = `
           <div>
             <div class="flex justify-between items-start mb-3">
               <span class="text-3xl">${game.icon}</span>
               <span class="font-arcade text-xs px-2.5 py-1 rounded-full ${
-                !game.ready
-                  ? "bg-gray-800 text-gray-500"
-                  : game.votes > 0
-                  ? "bg-cyan-400 text-gray-950"
-                  : "bg-gray-800 text-gray-400"
-              }">${game.ready ? `${game.votes} VOTOS` : "EN CONSTRUCCIÓN"}</span>
+                game.votes > 0 ? "bg-cyan-400 text-gray-950" : "bg-gray-800 text-gray-400"
+              }">${game.votes} VOTOS</span>
             </div>
             <h3 class="font-bold text-white text-base mb-1">${game.name}</h3>
             <p class="text-xs text-gray-400">${game.desc}</p>
           </div>
           <div class="mt-4 pt-3 border-t border-gray-800 text-xs font-bold ${isSelected ? "text-cyan-300" : "text-gray-400"}">
-            ${!game.ready ? "🔒 Se habilitará en el siguiente paso" : isSelected ? "✓ Votado" : "Votar Pinturillo Neón →"}
+            ${isSelected ? "✓ Votado" : `Votar ${game.name} →`}
           </div>
         `;
         container.appendChild(card);
@@ -1084,7 +1125,7 @@
       document.getElementById("winner-banner-text").textContent =
         topPts > 0 ? `🏆 MEJOR DE LA RONDA: ${topPlayer.username.toUpperCase()}` : "⏱️ RONDA TERMINADA";
       document.getElementById("winner-reward-text").textContent =
-        `La palabra era: ${pinturilloState.secretWord || "---"}`;
+        roomState.roundSummaryText || "¡Puntos entregados!";
 
       const list = document.getElementById("round-scoreboard-list");
       list.innerHTML = "";
@@ -1106,6 +1147,7 @@
     function returnToWaitingRoom() {
       clearInterval(hostTimerInterval);
       if (typeof clearPinturilloTimers === "function") clearPinturilloTimers();
+      if (typeof clearGarticTimers === "function") clearGarticTimers();
       roomState.phase = "waiting";
       document.getElementById("round-flow-screen").classList.add("hidden");
       document.getElementById("lobby-screen").classList.remove("hidden");
