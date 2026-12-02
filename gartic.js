@@ -1,5 +1,5 @@
 // =========================================================
-// MINIJUEGO 2: TELÉFONO CAÓTICO (ESTILO GARTIC PHONE)
+// MINIJUEGO 2: TELÉFONO CAÓTICO (5 PASOS + LIENZO GRANDE)
 // =========================================================
 
 const GARTIC_BOT_PROMPTS = [
@@ -18,10 +18,13 @@ const GARTIC_BOT_GUESSES = [
   "Un robot intentando cocinar una tortilla"
 ];
 
+const GARTIC_DRAW_SECONDS = 65;
+const GARTIC_TEXT_SECONDS = 25;
+
 let garticState = {
-  step: "write", // write (25s) | draw (40s) | guess (25s) | showcase (votación álbum)
-  stepTimer: 25,
-  chains: [],    // Cada jugador tiene una libreta: [{ author, type: 'text'|'image', content }]
+  step: "write1", // write1 -> draw1 -> guess1 -> draw2 -> guess2 -> showcase
+  stepTimer: GARTIC_TEXT_SECONDS,
+  chains: [],
   mySubmitted: false,
   brushColor: "#111827",
   brushSize: 5,
@@ -29,7 +32,6 @@ let garticState = {
   lastX: 0,
   lastY: 0,
   blindBuffer: [],
-  showcaseIndex: 0,
   votesPerChain: {},
   myVotedChainIdx: null,
   intervalId: null
@@ -39,8 +41,8 @@ function initGarticGame(stage, roomState, currentUser, isHost, helpers) {
   clearGarticTimers();
 
   garticState = {
-    step: "write",
-    stepTimer: 25,
+    step: "write1",
+    stepTimer: GARTIC_TEXT_SECONDS,
     chains: roomState.players.map(p => ({
       owner: p.username,
       isBot: p.isBot,
@@ -53,7 +55,6 @@ function initGarticGame(stage, roomState, currentUser, isHost, helpers) {
     lastX: 0,
     lastY: 0,
     blindBuffer: [],
-    showcaseIndex: 0,
     votesPerChain: {},
     myVotedChainIdx: null,
     intervalId: null
@@ -66,10 +67,19 @@ function initGarticGame(stage, roomState, currentUser, isHost, helpers) {
   }
 }
 
+function getExpectedEntriesForStep(step) {
+  if (step === "write1") return 1;
+  if (step === "draw1") return 2;
+  if (step === "guess1") return 3;
+  if (step === "draw2") return 4;
+  if (step === "guess2") return 5;
+  return 5;
+}
+
 function startGarticHostLoop(stage, roomState, currentUser, helpers) {
   clearGarticTimers();
 
-  // Rellenar respuestas automáticas de Bots para la fase inicial de escribir
+  // Rellenar frases iniciales de Bots
   garticState.chains.forEach(chain => {
     if (chain.isBot) {
       const randomPrompt = GARTIC_BOT_PROMPTS[Math.floor(Math.random() * GARTIC_BOT_PROMPTS.length)];
@@ -83,12 +93,10 @@ function startGarticHostLoop(stage, roomState, currentUser, helpers) {
     const timerEl = document.getElementById("gartic-step-timer");
     if (timerEl) timerEl.textContent = `${garticState.stepTimer}s`;
 
-    // Comprobar si todos los humanos ya enviaron su paso para avanzar sin esperar
-    const humanCount = roomState.players.filter(p => !p.isBot).length;
-    const expectedEntries = garticState.step === "write" ? 1 : garticState.step === "draw" ? 2 : 3;
-
+    // Si todos los jugadores ya enviaron este paso, avanza en 2 segundos
     if (garticState.step !== "showcase") {
-      const completedChains = garticState.chains.filter(c => c.entries.length >= expectedEntries).length;
+      const expected = getExpectedEntriesForStep(garticState.step);
+      const completedChains = garticState.chains.filter(c => c.entries.length >= expected).length;
       if (completedChains >= roomState.players.length && garticState.stepTimer > 2) {
         garticState.stepTimer = 2;
       }
@@ -110,98 +118,139 @@ function startGarticHostLoop(stage, roomState, currentUser, helpers) {
 function advanceGarticPhaseOnHost(stage, roomState, currentUser, helpers) {
   const n = garticState.chains.length;
 
-  if (garticState.step === "write") {
-    // Asegurar que quien no escribió tenga una frase por defecto
+  // 1. De WRITE1 -> DRAW1 (Primer dibujo, 65s)
+  if (garticState.step === "write1") {
     garticState.chains.forEach(c => {
       if (c.entries.length < 1) {
         c.entries.push({ author: c.owner, type: "text", content: "Un gato volador en el instituto" });
       }
     });
 
-    // Pasar a Fase 2: DIBUJAR (40s)
-    garticState.step = "draw";
-    garticState.stepTimer = 40;
+    garticState.step = "draw1";
+    garticState.stepTimer = GARTIC_DRAW_SECONDS;
     garticState.mySubmitted = false;
 
-    // Generar dibujos automáticos de Bots para la libreta que les toca
     for (let i = 0; i < n; i++) {
-      const drawerPlayer = roomState.players[i];
-      if (drawerPlayer.isBot) {
-        const targetChainIdx = (i + 1) % n;
-        const promptText = garticState.chains[targetChainIdx].entries[0].content;
-        const botImg = createBotSketchDataURL(promptText);
-        garticState.chains[targetChainIdx].entries.push({
-          author: drawerPlayer.username,
+      const player = roomState.players[i];
+      if (player.isBot) {
+        const targetIdx = (i + 1) % n;
+        garticState.chains[targetIdx].entries.push({
+          author: player.username,
           type: "image",
-          content: botImg
+          content: createBotSketchDataURL()
         });
       }
     }
-
     syncAndRenderGartic(stage, roomState, currentUser, true, helpers);
+  }
 
-  } else if (garticState.step === "draw") {
-    // Asegurar imagen en blanco si alguien no envió dibujo
+  // 2. De DRAW1 -> GUESS1 (Primera adivinanza, 25s)
+  else if (garticState.step === "draw1") {
     garticState.chains.forEach((c, idx) => {
       if (c.entries.length < 2) {
         const drawer = roomState.players[(idx - 1 + n) % n];
-        c.entries.push({
-          author: drawer.username,
-          type: "image",
-          content: createBotSketchDataURL("Dibujo misterioso")
-        });
+        c.entries.push({ author: drawer.username, type: "image", content: createBotSketchDataURL() });
       }
     });
 
-    // Pasar a Fase 3: ADIVINAR EL DIBUJO (25s)
-    garticState.step = "guess";
-    garticState.stepTimer = 25;
+    garticState.step = "guess1";
+    garticState.stepTimer = GARTIC_TEXT_SECONDS;
     garticState.mySubmitted = false;
 
     for (let i = 0; i < n; i++) {
-      const guesserPlayer = roomState.players[i];
-      if (guesserPlayer.isBot) {
-        const targetChainIdx = (i + 2) % n;
-        const randomGuess = GARTIC_BOT_GUESSES[Math.floor(Math.random() * GARTIC_BOT_GUESSES.length)];
-        garticState.chains[targetChainIdx].entries.push({
-          author: guesserPlayer.username,
+      const player = roomState.players[i];
+      if (player.isBot) {
+        const targetIdx = (i + 2) % n;
+        const guess = GARTIC_BOT_GUESSES[Math.floor(Math.random() * GARTIC_BOT_GUESSES.length)];
+        garticState.chains[targetIdx].entries.push({
+          author: player.username,
           type: "text",
-          content: randomGuess
+          content: guess
         });
       }
     }
-
     syncAndRenderGartic(stage, roomState, currentUser, true, helpers);
+  }
 
-  } else if (garticState.step === "guess") {
+  // 3. De GUESS1 -> DRAW2 (Segundo dibujo de la cadena, 65s)
+  else if (garticState.step === "guess1") {
     garticState.chains.forEach((c, idx) => {
       if (c.entries.length < 3) {
         const guesser = roomState.players[(idx - 2 + n * 2) % n];
-        c.entries.push({
-          author: guesser.username,
-          type: "text",
-          content: "No tengo ni idea de qué es esto"
-        });
+        c.entries.push({ author: guesser.username, type: "text", content: "Algo muy extraño" });
       }
     });
 
-    // Pasar a Fase 4: ÁLBUM FINAL Y VOTACIÓN (25s)
+    garticState.step = "draw2";
+    garticState.stepTimer = GARTIC_DRAW_SECONDS;
+    garticState.mySubmitted = false;
+
+    for (let i = 0; i < n; i++) {
+      const player = roomState.players[i];
+      if (player.isBot) {
+        const targetIdx = (i + 3) % n;
+        garticState.chains[targetIdx].entries.push({
+          author: player.username,
+          type: "image",
+          content: createBotSketchDataURL()
+        });
+      }
+    }
+    syncAndRenderGartic(stage, roomState, currentUser, true, helpers);
+  }
+
+  // 4. De DRAW2 -> GUESS2 (Última adivinanza antes del álbum, 25s)
+  else if (garticState.step === "draw2") {
+    garticState.chains.forEach((c, idx) => {
+      if (c.entries.length < 4) {
+        const drawer = roomState.players[(idx - 3 + n * 3) % n];
+        c.entries.push({ author: drawer.username, type: "image", content: createBotSketchDataURL() });
+      }
+    });
+
+    garticState.step = "guess2";
+    garticState.stepTimer = GARTIC_TEXT_SECONDS;
+    garticState.mySubmitted = false;
+
+    for (let i = 0; i < n; i++) {
+      const player = roomState.players[i];
+      if (player.isBot) {
+        const targetIdx = (i + 4) % n;
+        const guess = GARTIC_BOT_GUESSES[Math.floor(Math.random() * GARTIC_BOT_GUESSES.length)];
+        garticState.chains[targetIdx].entries.push({
+          author: player.username,
+          type: "text",
+          content: guess
+        });
+      }
+    }
+    syncAndRenderGartic(stage, roomState, currentUser, true, helpers);
+  }
+
+  // 5. De GUESS2 -> SHOWCASE (Álbum final completo de 5 pasos + Votación, 35s)
+  else if (garticState.step === "guess2") {
+    garticState.chains.forEach((c, idx) => {
+      if (c.entries.length < 5) {
+        const guesser = roomState.players[(idx - 4 + n * 4) % n];
+        c.entries.push({ author: guesser.username, type: "text", content: "No sé qué es esto pero me gusta" });
+      }
+    });
+
     garticState.step = "showcase";
-    garticState.stepTimer = 25;
+    garticState.stepTimer = 35;
     garticState.votesPerChain = {};
     garticState.chains.forEach((_, idx) => { garticState.votesPerChain[idx] = 0; });
 
-    // Los bots votan una historia al azar
     const botsCount = roomState.players.filter(p => p.isBot).length;
     for (let b = 0; b < botsCount; b++) {
       const r = Math.floor(Math.random() * n);
       garticState.votesPerChain[r]++;
     }
-
     syncAndRenderGartic(stage, roomState, currentUser, true, helpers);
+  }
 
-  } else if (garticState.step === "showcase") {
-    // Terminar el minijuego y repartir puntos según los votos del álbum
+  // 6. Fin del álbum -> Repartir puntos
+  else if (garticState.step === "showcase") {
     clearGarticTimers();
     if (helpers && helpers.onGarticFinished) {
       helpers.onGarticFinished(garticState.chains, garticState.votesPerChain);
@@ -227,19 +276,19 @@ function renderGarticStepUI(stage, roomState, currentUser, isHost, helpers) {
   const n = roomState.players.length;
   const mutId = roomState.chosenMutator ? roomState.chosenMutator.id : "normal";
 
-  // FASE 1: ESCRIBIR FRASE INICIAL
-  if (garticState.step === "write") {
+  // PASO 1: ESCRIBIR FRASE INICIAL
+  if (garticState.step === "write1") {
     stage.innerHTML = `
-      <div class="w-full max-w-xl mx-auto text-center">
+      <div class="w-full max-w-xl mx-auto text-center py-4">
         <div class="flex justify-between items-center mb-4">
-          <span class="text-xs font-bold uppercase text-cyan-400">Paso 1 de 3 • Inventa una frase</span>
+          <span class="text-xs font-bold uppercase text-cyan-400">Paso 1 de 5 • Inventa una frase</span>
           <span id="gartic-step-timer" class="font-arcade text-sm text-yellow-400">${garticState.stepTimer}s</span>
         </div>
         <h3 class="font-arcade text-sm md:text-base text-white mb-2">ESCRIBE ALGO ABSURDO</h3>
-        <p class="text-xs text-gray-400 mb-5">Otro compañero de la sala tendrá que intentar dibujarlo:</p>
+        <p class="text-xs text-gray-400 mb-5">Pasará por dos dibujos y dos adivinanzas antes del resultado final:</p>
 
         <form id="gartic-write-form" class="space-y-3">
-          <input id="gartic-prompt-input" type="text" maxlength="70" required
+          <input id="gartic-prompt-input" type="text" maxlength="75" required
             placeholder="Ej: Un pingüino haciendo surf en un volcán..."
             class="w-full bg-[#181A24] border border-cyan-500/50 focus:border-cyan-400 rounded-xl px-4 py-3.5 text-sm text-center outline-none">
           <button type="submit" id="gartic-write-btn"
@@ -257,25 +306,24 @@ function renderGarticStepUI(stage, roomState, currentUser, isHost, helpers) {
       if (!val) return;
       garticState.mySubmitted = true;
 
-      document.getElementById("gartic-write-btn").textContent = "⏳ Esperando al resto de la sala...";
-      document.getElementById("gartic-write-btn").disabled = true;
+      const btn = document.getElementById("gartic-write-btn");
+      btn.textContent = "⏳ Esperando al resto de la sala...";
+      btn.disabled = true;
 
-      if (isHost) {
-        garticState.chains[myIndex].entries.push({ author: currentUser.username, type: "text", content: val });
-      } else if (window.sendGarticPacket) {
-        window.sendGarticPacket({
-          type: "GARTIC_SUBMIT_ENTRY",
-          chainIndex: myIndex,
-          entry: { author: currentUser.username, type: "text", content: val }
-        });
-      }
+      submitGarticEntry(myIndex, { author: currentUser.username, type: "text", content: val }, isHost);
     };
   }
 
-  // FASE 2: DIBUJAR LA FRASE DEL COMPAÑERO (LIENZO BLANCO + PINCEL NEGRO)
-  else if (garticState.step === "draw") {
-    const targetChainIdx = (myIndex + 1) % n;
-    const assignedPrompt = garticState.chains[targetChainIdx]?.entries[0]?.content || "Un robot bailando";
+  // PASO 2 Y PASO 4: DIBUJAR EN LIENZO GRANDE (65 SEGUNDOS)
+  else if (garticState.step === "draw1" || garticState.step === "draw2") {
+    const isFirstDraw = garticState.step === "draw1";
+    const offset = isFirstDraw ? 1 : 3;
+    const entryReadIndex = isFirstDraw ? 0 : 2;
+    const stepLabel = isFirstDraw ? "Paso 2 de 5 • Primer Dibujo" : "Paso 4 de 5 • Segundo Dibujo";
+
+    const targetChainIdx = (myIndex + offset) % n;
+    const assignedPrompt = garticState.chains[targetChainIdx]?.entries[entryReadIndex]?.content || "Un robot bailando";
+
     const isTwoColors = mutId === "twocolors";
     const isEarthquake = mutId === "earthquake";
     const isBlind = mutId === "blind";
@@ -283,30 +331,32 @@ function renderGarticStepUI(stage, roomState, currentUser, isHost, helpers) {
     garticState.brushColor = "#111827";
 
     stage.innerHTML = `
-      <div class="w-full max-w-2xl mx-auto text-center">
+      <div class="w-full max-w-4xl mx-auto text-center">
         <div class="flex justify-between items-center mb-3">
-          <span class="text-xs font-bold uppercase text-pink-400">Paso 2 de 3 • ¡A Dibujar!</span>
+          <span class="text-xs font-bold uppercase text-pink-400">${stepLabel}</span>
           <span id="gartic-step-timer" class="font-arcade text-sm text-yellow-400">${garticState.stepTimer}s</span>
         </div>
 
         <div class="bg-[#181A24] border border-pink-500/40 rounded-xl px-4 py-2.5 mb-3">
-          <span class="text-[11px] uppercase text-gray-400 block">Te ha tocado dibujar:</span>
-          <p class="font-bold text-base text-cyan-300 mt-0.5">"${assignedPrompt}"</p>
+          <span class="text-[11px] uppercase text-gray-400 block">Dibuja esta frase:</span>
+          <p class="font-bold text-base md:text-lg text-cyan-300 mt-0.5">"${assignedPrompt}"</p>
         </div>
 
+        <!-- LIENZO AMPLIADO -->
         <div class="bg-white border-2 border-cyan-500/60 rounded-2xl overflow-hidden mb-3 shadow-lg">
-          <canvas id="gartic-canvas" width="500" height="320" class="w-full h-[280px] md:h-[320px] block cursor-crosshair touch-none bg-white"></canvas>
+          <canvas id="gartic-canvas" width="760" height="460" class="w-full h-[380px] md:h-[460px] block cursor-crosshair touch-none bg-white"></canvas>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 bg-[#181A24] border border-gray-800 p-2.5 rounded-xl">
           <div id="gartic-palette" class="flex flex-wrap gap-1.5"></div>
           <div class="flex items-center gap-2">
-            <button type="button" onclick="garticState.brushSize=4" class="px-2 py-1 rounded bg-gray-800 text-xs text-white">Fino</button>
-            <button type="button" onclick="garticState.brushSize=9" class="px-2 py-1 rounded bg-gray-800 text-xs text-white">Grueso</button>
-            <button type="button" onclick="garticState.brushColor='#FFFFFF'" class="px-2.5 py-1 rounded bg-gray-800 text-xs text-gray-300">🧽 Goma</button>
-            <button type="button" id="gartic-clear-btn" class="px-2.5 py-1 rounded bg-red-500/20 text-xs text-red-300">🗑️ Borrar</button>
+            <button type="button" onclick="garticState.brushSize=3" class="px-2.5 py-1 rounded bg-gray-800 hover:bg-gray-700 text-xs text-white">Fino</button>
+            <button type="button" onclick="garticState.brushSize=7" class="px-2.5 py-1 rounded bg-gray-800 hover:bg-gray-700 text-xs text-white">Medio</button>
+            <button type="button" onclick="garticState.brushSize=13" class="px-2.5 py-1 rounded bg-gray-800 hover:bg-gray-700 text-xs text-white">Grueso</button>
+            <button type="button" onclick="garticState.brushColor='#FFFFFF'" class="px-2.5 py-1 rounded bg-gray-800 hover:bg-gray-700 text-xs text-gray-300">🧽 Goma</button>
+            <button type="button" id="gartic-clear-btn" class="px-2.5 py-1 rounded bg-red-500/20 hover:bg-red-500/30 text-xs text-red-300">🗑️ Borrar</button>
             <button type="button" id="gartic-send-draw-btn" class="bg-green-500 hover:bg-green-400 text-gray-950 font-bold px-4 py-1.5 rounded-lg text-xs">
-              ✅ Listo
+              ✅ Terminar Dibujo
             </button>
           </div>
         </div>
@@ -316,12 +366,12 @@ function renderGarticStepUI(stage, roomState, currentUser, isHost, helpers) {
     const pal = document.getElementById("gartic-palette");
     const colors = isTwoColors
       ? ["#111827", "#0284c7"]
-      : ["#111827", "#dc2626", "#2563eb", "#16a34a", "#eab308", "#9333ea", "#ea580c", "#ec4899"];
+      : ["#111827", "#dc2626", "#2563eb", "#16a34a", "#eab308", "#9333ea", "#ea580c", "#ec4899", "#78350f"];
     colors.forEach(c => {
       const b = document.createElement("button");
       b.type = "button";
       b.style.backgroundColor = c;
-      b.className = "w-6 h-6 rounded-full border-2 border-gray-600";
+      b.className = "w-6 h-6 rounded-full border-2 border-gray-600 hover:scale-110 transition";
       b.onclick = () => { garticState.brushColor = c; };
       pal.appendChild(b);
     });
@@ -347,42 +397,35 @@ function renderGarticStepUI(stage, roomState, currentUser, isHost, helpers) {
       btn.textContent = "⏳ Enviado...";
       btn.disabled = true;
 
-      if (isHost) {
-        garticState.chains[targetChainIdx].entries.push({
-          author: currentUser.username,
-          type: "image",
-          content: dataUrl
-        });
-      } else if (window.sendGarticPacket) {
-        window.sendGarticPacket({
-          type: "GARTIC_SUBMIT_ENTRY",
-          chainIndex: targetChainIdx,
-          entry: { author: currentUser.username, type: "image", content: dataUrl }
-        });
-      }
+      submitGarticEntry(targetChainIdx, { author: currentUser.username, type: "image", content: dataUrl }, isHost);
     };
   }
 
-  // FASE 3: ADIVINAR EL DIBUJO DEL ANTERIOR
-  else if (garticState.step === "guess") {
-    const targetChainIdx = (myIndex + 2) % n;
-    const drawingEntry = garticState.chains[targetChainIdx]?.entries[1];
-    const imgSrc = drawingEntry ? drawingEntry.content : createBotSketchDataURL("Dibujo");
+  // PASO 3 Y PASO 5: ADIVINAR EL DIBUJO
+  else if (garticState.step === "guess1" || garticState.step === "guess2") {
+    const isFirstGuess = garticState.step === "guess1";
+    const offset = isFirstGuess ? 2 : 4;
+    const entryImageIndex = isFirstGuess ? 1 : 3;
+    const stepLabel = isFirstGuess ? "Paso 3 de 5 • ¿Qué es este dibujo?" : "Paso 5 de 5 • Adivina el último dibujo";
+
+    const targetChainIdx = (myIndex + offset) % n;
+    const drawingEntry = garticState.chains[targetChainIdx]?.entries[entryImageIndex];
+    const imgSrc = drawingEntry ? drawingEntry.content : createBotSketchDataURL();
 
     stage.innerHTML = `
-      <div class="w-full max-w-xl mx-auto text-center">
+      <div class="w-full max-w-3xl mx-auto text-center">
         <div class="flex justify-between items-center mb-3">
-          <span class="text-xs font-bold uppercase text-yellow-400">Paso 3 de 3 • ¿Qué ha dibujado?</span>
+          <span class="text-xs font-bold uppercase text-yellow-400">${stepLabel}</span>
           <span id="gartic-step-timer" class="font-arcade text-sm text-yellow-400">${garticState.stepTimer}s</span>
         </div>
 
         <div class="bg-white border-2 border-pink-500/50 rounded-2xl overflow-hidden mb-4 shadow-lg">
-          <img src="${imgSrc}" alt="Dibujo a adivinar" class="w-full h-[250px] object-contain mx-auto bg-white">
+          <img src="${imgSrc}" alt="Dibujo a adivinar" class="w-full h-[340px] object-contain mx-auto bg-white">
         </div>
 
-        <form id="gartic-guess-form" class="flex gap-2">
-          <input id="gartic-guess-input" type="text" maxlength="70" required
-            placeholder="Escribe qué crees que es este dibujo..."
+        <form id="gartic-guess-form" class="flex gap-2 max-w-xl mx-auto">
+          <input id="gartic-guess-input" type="text" maxlength="75" required
+            placeholder="Describe qué ves en este dibujo..."
             class="flex-1 bg-[#181A24] border border-yellow-500/50 focus:border-yellow-400 rounded-xl px-4 py-3 text-sm outline-none">
           <button type="submit" id="gartic-guess-btn"
             class="bg-yellow-400 hover:bg-yellow-300 text-gray-950 font-bold px-5 py-3 rounded-xl text-xs transition">
@@ -403,25 +446,27 @@ function renderGarticStepUI(stage, roomState, currentUser, isHost, helpers) {
       btn.textContent = "⏳ Listo";
       btn.disabled = true;
 
-      if (isHost) {
-        garticState.chains[targetChainIdx].entries.push({
-          author: currentUser.username,
-          type: "text",
-          content: val
-        });
-      } else if (window.sendGarticPacket) {
-        window.sendGarticPacket({
-          type: "GARTIC_SUBMIT_ENTRY",
-          chainIndex: targetChainIdx,
-          entry: { author: currentUser.username, type: "text", content: val }
-        });
-      }
+      submitGarticEntry(targetChainIdx, { author: currentUser.username, type: "text", content: val }, isHost);
     };
   }
 
-  // FASE 4: ÁLBUM FINAL Y VOTACIÓN AL MÁS GRACIOSO
+  // PASO FINAL: ÁLBUM COMPLETO DE 5 ETAPAS Y VOTACIÓN
   else if (garticState.step === "showcase") {
     renderGarticShowcaseUI(stage, isHost);
+  }
+}
+
+function submitGarticEntry(chainIndex, entry, isHost) {
+  if (isHost) {
+    if (garticState.chains[chainIndex]) {
+      garticState.chains[chainIndex].entries.push(entry);
+    }
+  } else if (window.sendGarticPacket) {
+    window.sendGarticPacket({
+      type: "GARTIC_SUBMIT_ENTRY",
+      chainIndex: chainIndex,
+      entry: entry
+    });
   }
 }
 
@@ -431,37 +476,51 @@ function renderGarticShowcaseUI(stage, isHost) {
     const e0 = chain.entries[0] || { author: "?", content: "..." };
     const e1 = chain.entries[1] || { author: "?", content: "" };
     const e2 = chain.entries[2] || { author: "?", content: "..." };
+    const e3 = chain.entries[3] || { author: "?", content: "" };
+    const e4 = chain.entries[4] || { author: "?", content: "..." };
     const votes = garticState.votesPerChain[idx] || 0;
     const isVoted = garticState.myVotedChainIdx === idx;
 
     cardsHtml += `
       <div class="bg-[#181A24] border ${isVoted ? 'border-yellow-400' : 'border-gray-800'} rounded-2xl p-4 flex flex-col justify-between text-left">
-        <div>
-          <div class="flex justify-between items-center mb-2 pb-2 border-b border-gray-800">
+        <div class="space-y-2.5">
+          <div class="flex justify-between items-center pb-2 border-b border-gray-800">
             <span class="text-xs font-bold text-cyan-300">📖 Álbum de ${chain.owner}</span>
             <span class="font-arcade text-xs text-yellow-400">${votes} VOTOS</span>
           </div>
 
-          <div class="mb-2">
+          <div>
             <span class="text-[10px] uppercase text-gray-400">1. ${e0.author} escribió:</span>
             <p class="text-xs font-bold text-white bg-[#12131A] p-2 rounded-lg mt-0.5">"${e0.content}"</p>
           </div>
 
-          <div class="mb-2">
+          <div>
             <span class="text-[10px] uppercase text-gray-400">2. ${e1.author} dibujó:</span>
             <div class="bg-white rounded-lg overflow-hidden mt-0.5 border border-gray-700">
-              <img src="${e1.content}" class="w-full h-32 object-contain bg-white">
+              <img src="${e1.content}" class="w-full h-36 object-contain bg-white">
             </div>
           </div>
 
-          <div class="mb-3">
+          <div>
             <span class="text-[10px] uppercase text-gray-400">3. ${e2.author} creyó que era:</span>
             <p class="text-xs font-bold text-pink-300 bg-[#12131A] p-2 rounded-lg mt-0.5">"${e2.content}"</p>
+          </div>
+
+          <div>
+            <span class="text-[10px] uppercase text-gray-400">4. ${e3.author} volvió a dibujar:</span>
+            <div class="bg-white rounded-lg overflow-hidden mt-0.5 border border-gray-700">
+              <img src="${e3.content}" class="w-full h-36 object-contain bg-white">
+            </div>
+          </div>
+
+          <div class="pb-2">
+            <span class="text-[10px] uppercase text-gray-400">5. ${e4.author} terminó diciendo:</span>
+            <p class="text-xs font-bold text-yellow-300 bg-[#12131A] p-2 rounded-lg mt-0.5">"${e4.content}"</p>
           </div>
         </div>
 
         <button onclick="voteForGarticChain(${idx}, ${isHost})"
-          class="w-full py-2 rounded-xl text-xs font-bold transition ${
+          class="w-full py-2.5 rounded-xl text-xs font-bold transition mt-2 ${
             isVoted
               ? 'bg-yellow-400 text-gray-950'
               : 'bg-gray-800 hover:bg-gray-700 text-yellow-300 border border-yellow-500/30'
@@ -474,12 +533,12 @@ function renderGarticShowcaseUI(stage, isHost) {
 
   stage.innerHTML = `
     <div class="w-full text-center">
-      <div class="flex justify-between items-center mb-4">
-        <span class="text-xs font-bold uppercase text-yellow-400">¡Resultados del Teléfono Caótico!</span>
+      <div class="flex justify-between items-center mb-3">
+        <span class="text-xs font-bold uppercase text-yellow-400">¡Evolución completa del Teléfono Caótico!</span>
         <span id="gartic-step-timer" class="font-arcade text-sm text-pink-400">${garticState.stepTimer}s</span>
       </div>
       <h3 class="font-arcade text-sm text-white mb-4">VOTA LA CADENA MÁS GRACIOSA</h3>
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 max-h-[430px] overflow-y-auto pr-1">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[500px] overflow-y-auto pr-1">
         ${cardsHtml}
       </div>
     </div>
@@ -518,16 +577,16 @@ function setupGarticCanvasDrawing(canvas, ctx, isEarthquake, isBlind) {
     return { x, y };
   }
 
-  canvas.addEventListener("mousedown", (e) => {
+  function start(e) {
     e.preventDefault();
     garticState.isDrawing = true;
     const p = getPos(e);
     garticState.lastX = p.x;
     garticState.lastY = p.y;
     garticState.blindBuffer = [];
-  });
+  }
 
-  canvas.addEventListener("mousemove", (e) => {
+  function move(e) {
     if (!garticState.isDrawing) return;
     e.preventDefault();
     const p = getPos(e);
@@ -546,67 +605,73 @@ function setupGarticCanvasDrawing(canvas, ctx, isEarthquake, isBlind) {
     }
     garticState.lastX = p.x;
     garticState.lastY = p.y;
-  });
+  }
 
-  window.addEventListener("mouseup", () => {
+  function end() {
     if (!garticState.isDrawing) return;
     garticState.isDrawing = false;
     if (isBlind && garticState.blindBuffer.length > 0) {
       garticState.blindBuffer.forEach(s => drawGarticLine(ctx, s));
       garticState.blindBuffer = [];
     }
-  });
+  }
+
+  canvas.addEventListener("mousedown", start);
+  canvas.addEventListener("mousemove", move);
+  window.addEventListener("mouseup", end);
+
+  canvas.addEventListener("touchstart", start, { passive: false });
+  canvas.addEventListener("touchmove", move, { passive: false });
+  window.addEventListener("touchend", end);
 }
 
 function drawGarticLine(ctx, st) {
   ctx.strokeStyle = st.color;
   ctx.lineWidth = st.size;
   ctx.lineCap = "round";
+  ctx.lineJoin = "round";
   ctx.beginPath();
   ctx.moveTo(st.x1, st.y1);
   ctx.lineTo(st.x2, st.y2);
   ctx.stroke();
 }
 
-// Genera un garabato divertido sobre fondo blanco cuando dibuja un Bot
-function createBotSketchDataURL(label) {
+function createBotSketchDataURL() {
   const tempCanvas = document.createElement("canvas");
-  tempCanvas.width = 400;
-  tempCanvas.height = 260;
+  tempCanvas.width = 760;
+  tempCanvas.height = 460;
   const ctx = tempCanvas.getContext("2d");
 
   ctx.fillStyle = "#FFFFFF";
-  ctx.fillRect(0, 0, 400, 260);
+  ctx.fillRect(0, 0, 760, 460);
 
   ctx.strokeStyle = "#111827";
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 6;
   ctx.beginPath();
-  ctx.arc(200, 115, 50, 0, Math.PI * 2);
+  ctx.arc(380, 200, 85, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Ojos y sonrisa
   ctx.fillStyle = "#2563eb";
   ctx.beginPath();
-  ctx.arc(182, 102, 6, 0, Math.PI * 2);
-  ctx.arc(218, 102, 6, 0, Math.PI * 2);
+  ctx.arc(350, 180, 9, 0, Math.PI * 2);
+  ctx.arc(410, 180, 9, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.strokeStyle = "#dc2626";
   ctx.beginPath();
-  ctx.arc(200, 122, 22, 0.1 * Math.PI, 0.9 * Math.PI);
+  ctx.arc(380, 215, 36, 0.1 * Math.PI, 0.9 * Math.PI);
   ctx.stroke();
 
-  // Brazos y piernas locos
   ctx.strokeStyle = "#111827";
   ctx.beginPath();
-  ctx.moveTo(150, 120);
-  ctx.lineTo(100, 85);
-  ctx.moveTo(250, 120);
-  ctx.lineTo(305, 90);
-  ctx.moveTo(180, 165);
-  ctx.lineTo(165, 225);
-  ctx.moveTo(220, 165);
-  ctx.lineTo(235, 225);
+  ctx.moveTo(295, 210);
+  ctx.lineTo(205, 145);
+  ctx.moveTo(465, 210);
+  ctx.lineTo(555, 155);
+  ctx.moveTo(345, 285);
+  ctx.lineTo(315, 395);
+  ctx.moveTo(415, 285);
+  ctx.lineTo(445, 395);
   ctx.stroke();
 
   return tempCanvas.toDataURL("image/png");
