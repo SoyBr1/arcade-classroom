@@ -1,39 +1,39 @@
 // =========================================================
-// MINIJUEGO 1: PINTURILLO NEÓN (LIENZO REAL + CHAT + BOTS)
+// MINIJUEGO 1: PINTURILLO NEÓN (FONDO BLANCO + CHAT + BOTS)
 // =========================================================
 
 const PINTURILLO_WORDS = [
   "COHETE", "GATO", "CASA", "PIZZA", "ROBOT", "FANTASMA",
   "TIBURON", "VOLCAN", "GUITARRA", "UNICORNIO", "ASTRONAUTA",
-  "HAMBURGUESA", "CASTILLO", "DINOSAURIO", "SUBMARINO", "DRAGÓN"
+  "HAMBURGUESA", "CASTILLO", "DINOSAURIO", "PALETAS", "DRAGÓN"
 ];
 
-// Dibujos vectoriales sencillos para cuando un Bot es el dibujante
+// Dibujos preparados para cuando un Bot dibuja sobre el lienzo blanco
 const BOT_DRAWINGS = {
   "CASA": [
-    { color: "#38bdf8", size: 6, points: [[150, 220], [150, 350], [350, 350], [350, 220], [150, 220]] },
-    { color: "#f472b6", size: 6, points: [[130, 220], [250, 110], [370, 220]] },
-    { color: "#facc15", size: 5, points: [[220, 350], [220, 270], [280, 270], [280, 350]] }
+    { color: "#111827", size: 6, points: [[150, 220], [150, 350], [350, 350], [350, 220], [150, 220]] },
+    { color: "#ef4444", size: 6, points: [[130, 220], [250, 110], [370, 220]] },
+    { color: "#2563eb", size: 5, points: [[220, 350], [220, 270], [280, 270], [280, 350]] }
   ],
   "COHETE": [
-    { color: "#ffffff", size: 6, points: [[210, 320], [210, 170], [250, 90], [290, 170], [290, 320], [210, 320]] },
+    { color: "#111827", size: 6, points: [[210, 320], [210, 170], [250, 90], [290, 170], [290, 320], [210, 320]] },
     { color: "#ef4444", size: 6, points: [[210, 270], [165, 340], [210, 320]] },
     { color: "#ef4444", size: 6, points: [[290, 270], [335, 340], [290, 320]] },
-    { color: "#facc15", size: 8, points: [[230, 330], [250, 390], [270, 330]] }
+    { color: "#f97316", size: 8, points: [[230, 330], [250, 390], [270, 330]] }
   ],
   "GATO": [
-    { color: "#facc15", size: 6, points: [[180, 200], [180, 130], [220, 170], [280, 170], [320, 130], [320, 200], [330, 280], [250, 320], [170, 280], [180, 200]] },
-    { color: "#38bdf8", size: 7, points: [[220, 220], [220, 225]] },
-    { color: "#38bdf8", size: 7, points: [[280, 220], [280, 225]] },
-    { color: "#f472b6", size: 5, points: [[130, 240], [190, 250]] },
-    { color: "#f472b6", size: 5, points: [[370, 240], [310, 250]] }
+    { color: "#111827", size: 6, points: [[180, 200], [180, 130], [220, 170], [280, 170], [320, 130], [320, 200], [330, 280], [250, 320], [170, 280], [180, 200]] },
+    { color: "#2563eb", size: 7, points: [[220, 220], [220, 225]] },
+    { color: "#2563eb", size: 7, points: [[280, 220], [280, 225]] },
+    { color: "#ec4899", size: 5, points: [[130, 240], [190, 250]] },
+    { color: "#ec4899", size: 5, points: [[370, 240], [310, 250]] }
   ],
   "PIZZA": [
-    { color: "#facc15", size: 7, points: [[160, 130], [340, 130], [250, 350], [160, 130]] },
-    { color: "#fb923c", size: 10, points: [[155, 125], [345, 125]] },
-    { color: "#ef4444", size: 12, points: [[220, 175], [222, 175]] },
-    { color: "#ef4444", size: 12, points: [[275, 185], [277, 185]] },
-    { color: "#ef4444", size: 12, points: [[248, 245], [250, 245]] }
+    { color: "#d97706", size: 7, points: [[160, 130], [340, 130], [250, 350], [160, 130]] },
+    { color: "#b45309", size: 10, points: [[155, 125], [345, 125]] },
+    { color: "#dc2626", size: 12, points: [[220, 175], [222, 175]] },
+    { color: "#dc2626", size: 12, points: [[275, 185], [277, 185]] },
+    { color: "#dc2626", size: 12, points: [[248, 245], [250, 245]] }
   ]
 };
 
@@ -47,9 +47,9 @@ let pinturilloState = {
   secretWord: "",
   wordChoices: [],
   revealedIndices: [],
-  guessedPlayers: [], // { username, pointsEarned }
-  chatMessages: [],   // { sender, text, isCorrect, isSystem }
-  brushColor: "#38bdf8",
+  guessedPlayers: [],
+  chatMessages: [],
+  brushColor: "#111827",
   brushSize: 5,
   isDrawing: false,
   lastX: 0,
@@ -59,7 +59,6 @@ let pinturilloState = {
   hintTimer: null
 };
 
-// Inicializa toda la interfaz de Pinturillo Neón dentro del escenario
 function initPinturilloGame(stage, roomState, currentUser, isHost, helpers) {
   clearPinturilloTimers();
 
@@ -68,7 +67,6 @@ function initPinturilloGame(stage, roomState, currentUser, isHost, helpers) {
   const isBlind = mutId === "blind";
   const isEarthquake = mutId === "earthquake";
 
-  // Elegir dibujante (el líder o un jugador/bot aleatorio de la sala)
   const drawerObj = roomState.players[roomState.round % roomState.players.length];
   const drawerName = drawerObj.username;
   const amIDrawer = drawerName === currentUser.username;
@@ -82,7 +80,7 @@ function initPinturilloGame(stage, roomState, currentUser, isHost, helpers) {
     chatMessages: [
       { sender: "SISTEMA", text: `🎨 Turno de dibujar de ${drawerName.toUpperCase()}`, isSystem: true }
     ],
-    brushColor: isTwoColors ? "#38bdf8" : "#ffffff",
+    brushColor: "#111827", // Negro por defecto
     brushSize: 5,
     isDrawing: false,
     lastX: 0,
@@ -92,7 +90,6 @@ function initPinturilloGame(stage, roomState, currentUser, isHost, helpers) {
     hintTimer: null
   };
 
-  // Construir interfaz visual profesional (Lienzo a la izquierda + Chat a la derecha)
   stage.innerHTML = `
     <div class="w-full flex flex-col gap-3 text-left">
       
@@ -110,13 +107,13 @@ function initPinturilloGame(stage, roomState, currentUser, isHost, helpers) {
         </div>
       </div>
 
-      <!-- Zona principal: Lienzo + Chat -->
+      <!-- Zona principal: Lienzo Blanco + Chat -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         
         <!-- Columna Lienzo (2/3) -->
         <div class="lg:col-span-2 flex flex-col gap-2">
-          <div class="relative bg-[#0B0C10] border-2 border-cyan-500/50 rounded-2xl overflow-hidden shadow-inner">
-            <canvas id="pinturillo-canvas" width="520" height="380" class="w-full h-[320px] md:h-[380px] block cursor-crosshair touch-none"></canvas>
+          <div class="relative bg-white border-2 border-cyan-500/60 rounded-2xl overflow-hidden shadow-lg">
+            <canvas id="pinturillo-canvas" width="520" height="380" class="w-full h-[320px] md:h-[380px] block cursor-crosshair touch-none bg-white"></canvas>
             
             <!-- Modal superpuesto para elegir entre 3 palabras -->
             <div id="word-choice-overlay" class="hidden absolute inset-0 bg-[#12131A]/95 flex flex-col items-center justify-center p-6 text-center z-10">
@@ -126,14 +123,14 @@ function initPinturilloGame(stage, roomState, currentUser, isHost, helpers) {
             </div>
           </div>
 
-          <!-- Herramientas de dibujo (Solo activas si eres el dibujante) -->
+          <!-- Herramientas de dibujo -->
           <div id="pinturillo-toolbar" class="${amIDrawer ? 'flex' : 'hidden'} flex-wrap items-center justify-between gap-2 bg-[#181A24] border border-gray-800 p-2.5 rounded-xl">
             <div id="color-palette" class="flex flex-wrap items-center gap-1.5"></div>
             <div class="flex items-center gap-2">
               <button onclick="setPinturilloSize(3)" class="w-7 h-7 rounded-lg bg-gray-800 hover:bg-gray-700 flex items-center justify-center text-white text-xs" title="Fino">•</button>
               <button onclick="setPinturilloSize(7)" class="w-7 h-7 rounded-lg bg-gray-800 hover:bg-gray-700 flex items-center justify-center text-white text-base" title="Medio">●</button>
               <button onclick="setPinturilloSize(14)" class="w-7 h-7 rounded-lg bg-gray-800 hover:bg-gray-700 flex items-center justify-center text-white text-xl" title="Grueso">⬤</button>
-              <button onclick="setPinturilloColor('#0B0C10')" class="px-2.5 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs text-gray-300 border border-gray-700">🧽 Goma</button>
+              <button onclick="setPinturilloColor('#FFFFFF')" class="px-2.5 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs text-gray-300 border border-gray-700">🧽 Goma</button>
               <button onclick="clearPinturilloCanvas(true)" class="px-2.5 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-xs text-red-300 border border-red-500/40">🗑️ Limpiar</button>
             </div>
           </div>
@@ -165,15 +162,13 @@ function initPinturilloGame(stage, roomState, currentUser, isHost, helpers) {
   `;
 
   setupPalette(isTwoColors);
-  setupCanvasEvents(amIDrawer, isEarthquake, isBlind, helpers);
+  setupCanvasEvents(amIDrawer, isEarthquake, isBlind);
   setupChatForm(currentUser, roomState, isHost, helpers);
   renderPinturilloChat();
 
-  // Flujo según quién dibuja (Tú, un Amigo Online o un Bot)
   if (amIDrawer) {
     showWordChoiceModal(roomState, isHost, helpers);
   } else if (drawerObj.isBot && isHost) {
-    // El Bot elige una de las palabras que tienen dibujo preparado
     const botWords = Object.keys(BOT_DRAWINGS);
     const chosenBotWord = botWords[Math.floor(Math.random() * botWords.length)];
     startDrawingRoundWithWord(chosenBotWord, roomState, isHost, helpers, true);
@@ -185,15 +180,15 @@ function setupPalette(isTwoColors) {
   if (!paletteEl) return;
 
   const colors = isTwoColors
-    ? ["#ffffff", "#38bdf8"]
-    : ["#ffffff", "#38bdf8", "#f472b6", "#facc15", "#4ade80", "#f87171", "#c084fc", "#fb923c", "#94a3b8", "#3b82f6"];
+    ? ["#111827", "#0284c7"]
+    : ["#111827", "#dc2626", "#2563eb", "#16a34a", "#eab308", "#9333ea", "#ea580c", "#ec4899", "#78350f", "#64748b"];
 
   paletteEl.innerHTML = "";
   colors.forEach(col => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.style.backgroundColor = col;
-    btn.className = "w-6 h-6 rounded-full border-2 border-gray-900 hover:scale-110 transition shadow";
+    btn.className = "w-6 h-6 rounded-full border-2 border-gray-600 hover:scale-110 transition shadow";
     btn.onclick = () => setPinturilloColor(col);
     paletteEl.appendChild(btn);
   });
@@ -211,7 +206,7 @@ function clearPinturilloCanvas(broadcast = false) {
   const canvas = document.getElementById("pinturillo-canvas");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#0B0C10";
+  ctx.fillStyle = "#FFFFFF";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   if (broadcast && window.sendPinturilloPacket) {
@@ -252,17 +247,14 @@ function startDrawingRoundWithWord(word, roomState, isHost, helpers, isBotDrawer
     });
   }
 
-  // Si un Bot dibuja, empieza a trazar en el lienzo automáticamente
   if (isBotDrawer && isHost) {
     runBotDrawingAnimation(pinturilloState.secretWord);
   }
 
-  // Si tú o un amigo dibujáis, los Bots de la sala intentan adivinar en el chat
   if (!isBotDrawer && isHost) {
     runBotsGuessingLoop(roomState, helpers);
   }
 
-  // Sistema de pistas automáticas cada 12 segundos
   pinturilloState.hintTimer = setInterval(() => {
     const len = pinturilloState.secretWord.length;
     if (pinturilloState.revealedIndices.length < Math.floor(len / 2)) {
@@ -301,7 +293,7 @@ function updateWordHeaderUI() {
   }
 }
 
-function setupCanvasEvents(amIDrawer, isEarthquake, isBlind, helpers) {
+function setupCanvasEvents(amIDrawer, isEarthquake, isBlind) {
   const canvas = document.getElementById("pinturillo-canvas");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
@@ -348,7 +340,6 @@ function setupCanvasEvents(amIDrawer, isEarthquake, isBlind, helpers) {
     };
 
     if (isBlind) {
-      // El dibujante no ve el trazo mientras mueve, se guarda hasta que suelte
       pinturilloState.blindStrokesBuffer.push(strokeData);
     } else {
       drawLineOnCanvas(ctx, strokeData);
@@ -413,7 +404,6 @@ function processChatGuess(senderName, text, roomState, isHost, helpers, isLocalO
   const alreadyGuessed = pinturilloState.guessedPlayers.some(g => g.username === senderName);
 
   if (target && !alreadyGuessed && senderName !== pinturilloState.drawerUsername && cleanGuess === target) {
-    // ¡ACIERTO!
     const orderBonus = Math.max(10, 35 - pinturilloState.guessedPlayers.length * 8);
     pinturilloState.guessedPlayers.push({ username: senderName, pointsEarned: orderBonus });
 
@@ -433,7 +423,6 @@ function processChatGuess(senderName, text, roomState, isHost, helpers, isLocalO
 
     renderPinturilloChat();
 
-    // Si es el Host, registra puntuación y comprueba si ya acertaron todos
     if (isHost && helpers && helpers.onPlayerGuessed) {
       helpers.onPlayerGuessed(senderName, orderBonus, pinturilloState.guessedPlayers.length);
     }
@@ -477,9 +466,6 @@ function renderPinturilloChat() {
   box.scrollTop = box.scrollHeight;
 }
 
-// =========================================================
-// INTELIGENCIA DE BOTS PARA DIBUJAR Y ADIVINAR EN PINTURILLO
-// =========================================================
 function runBotDrawingAnimation(word) {
   const strokes = BOT_DRAWINGS[word] || BOT_DRAWINGS["CASA"];
   const canvas = document.getElementById("pinturillo-canvas");
@@ -530,7 +516,6 @@ function runBotsGuessingLoop(roomState, helpers) {
     const randomBot = bots[Math.floor(Math.random() * bots.length)];
     if (!randomBot) return;
 
-    // A partir del tick 4 (unos 14s), algún bot acierta de verdad
     if (ticks === 4 || ticks === 7) {
       processChatGuess(randomBot.username, pinturilloState.secretWord, roomState, true, helpers, true);
     } else {
@@ -540,7 +525,6 @@ function runBotsGuessingLoop(roomState, helpers) {
   }, 3500);
 }
 
-// Receptor de paquetes de red de Pinturillo (trazos, chat, pistas)
 function handlePinturilloNetworkPacket(msg, roomState, isHost, helpers) {
   if (msg.type === "PINTURILLO_START_WORD") {
     pinturilloState.secretWord = msg.secretWord;
