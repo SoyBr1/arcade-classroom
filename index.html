@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Arcade Classroom - Salón Multijugador</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-database-compat.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
   <style>
     body { background-color: #12131A; color: #F3F4F6; font-family: 'Inter', sans-serif; }
@@ -14,6 +16,12 @@
     .neon-border-cyan { box-shadow: 0 0 14px rgba(6, 182, 212, 0.35); border: 1px solid rgba(6, 182, 212, 0.6); }
     .neon-border-pink { box-shadow: 0 0 14px rgba(236, 72, 153, 0.35); border: 1px solid rgba(236, 72, 153, 0.6); }
     .neon-border-yellow { box-shadow: 0 0 14px rgba(234, 179, 8, 0.35); border: 1px solid rgba(234, 179, 8, 0.6); }
+    @keyframes chess-arrive { 0% { transform: scale(.72); filter: brightness(1.7); } 100% { transform: scale(1); filter: brightness(1); } }
+    .chess-arrive { animation: chess-arrive .2s ease-out; }
+    .chess-piece { cursor: grab; -webkit-text-stroke: 1px rgba(10,15,30,.4); filter: drop-shadow(0 3px 2px #111827); font-family: Georgia, "Noto Serif", serif; }
+    .chess-piece-white { color: #fff; background: linear-gradient(145deg,#fff 15%,#dbeafe 56%,#94a3b8); background-clip: text; -webkit-text-fill-color: transparent; }
+    .chess-piece-black { color: #67e8f9; background: linear-gradient(145deg,#111827 12%,#334155 55%,#22d3ee); background-clip: text; -webkit-text-fill-color: transparent; }
+    .chess-piece:active { cursor: grabbing; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -30,6 +38,7 @@
         <span class="text-xs text-gray-400">PTS</span>
       </div>
       <span id="header-username" class="font-semibold text-sm text-cyan-300"></span>
+      <button id="open-admin-button" onclick="openAdminPanel()" class="hidden text-xs bg-pink-500/20 text-pink-200 border border-pink-500/40 px-3 py-1.5 rounded-lg">ADMIN</button>
       <button onclick="logout()" class="text-xs bg-red-500/20 hover:bg-red-500/40 text-red-300 border border-red-500/40 px-3 py-1.5 rounded-lg transition">Salir</button>
     </div>
   </header>
@@ -39,7 +48,7 @@
     <!-- 1. LOGIN -->
     <section id="login-screen" class="w-full max-w-md bg-[#181A24] p-8 rounded-2xl neon-border-cyan">
       <h2 class="font-arcade text-center text-lg text-cyan-400 mb-2">INICIAR SESIÓN</h2>
-      <p class="text-center text-gray-400 text-sm mb-6">Usa una de las 15 cuentas del salón para entrar</p>
+      <p class="text-center text-gray-400 text-sm mb-6">Cuentas y ranking compartidos online.</p>
       <form onsubmit="handleLogin(event)" class="space-y-4">
         <div>
           <label class="block text-xs font-semibold uppercase text-gray-400 mb-1">Usuario</label>
@@ -52,10 +61,25 @@
         <p id="login-error" class="text-red-400 text-xs hidden">Usuario o contraseña incorrectos.</p>
         <button type="submit" class="w-full bg-cyan-500 hover:bg-cyan-400 text-gray-950 font-bold py-3 rounded-xl transition">ENTRAR AL SALÓN</button>
       </form>
-      <div class="mt-5 pt-4 border-t border-gray-800 grid grid-cols-2 gap-2">
-        <button onclick="fillDemoUser('pixel_king', 'arcade2026')" type="button" class="bg-gray-800 hover:bg-gray-700 text-cyan-300 text-xs py-2 rounded-lg">⚡ pixel_king</button>
-        <button onclick="fillDemoUser('neon_ninja', 'espada99')" type="button" class="bg-gray-800 hover:bg-gray-700 text-pink-300 text-xs py-2 rounded-lg">⚡ neon_ninja</button>
+      <form onsubmit="handleRegister(event)" class="mt-4 pt-4 border-t border-gray-800 space-y-3">
+        <p class="text-xs text-gray-400">¿Nuevo en el salón? Crea tu cuenta.</p>
+        <input id="register-username" required minlength="3" maxlength="20" autocomplete="username" placeholder="Tu nombre (3-20 letras, números o _)" class="w-full bg-[#12131A] border border-gray-700 focus:border-pink-400 rounded-xl px-4 py-3 text-sm outline-none">
+        <input id="register-password" required minlength="8" type="password" autocomplete="new-password" placeholder="Contraseña (mínimo 8 caracteres)" class="w-full bg-[#12131A] border border-gray-700 focus:border-pink-400 rounded-xl px-4 py-3 text-sm outline-none">
+        <p id="register-message" role="status" class="text-xs hidden"></p>
+        <button type="submit" class="w-full bg-pink-500/20 hover:bg-pink-500/30 text-pink-200 border border-pink-500/40 font-bold py-2.5 rounded-xl transition">CREAR CUENTA</button>
+      </form>
+      <p id="cloud-status" role="status" class="text-amber-300 text-xs mt-4"></p>
+    </section>
+
+    <section id="admin-screen" class="hidden w-full max-w-5xl bg-[#181A24] p-6 md:p-8 rounded-2xl neon-border-pink">
+      <div class="flex items-center justify-between gap-4 mb-6"><div><p class="text-xs uppercase text-pink-300 font-bold">Panel de gestión local</p><h2 class="font-arcade text-sm text-white mt-2">ADMINISTRACIÓN</h2></div><button onclick="adminLogout()" class="bg-gray-800 hover:bg-gray-700 px-4 py-2 rounded-lg text-sm">Cerrar panel</button></div>
+      <p class="text-xs text-cyan-200 bg-cyan-950/40 border border-cyan-700/40 rounded-xl p-3 mb-5">Los cambios se guardan en Firebase y se aplican mediante reglas de base de datos. El acceso de admin depende de una cuenta marcada por el propietario del proyecto en Firebase.</p>
+      <div class="grid lg:grid-cols-3 gap-5">
+        <form onsubmit="adminCreateAccount(event)" class="bg-[#12131A] rounded-xl p-4 space-y-3"><h3 class="font-bold">Añadir cuenta</h3><input id="admin-new-name" required minlength="3" maxlength="20" placeholder="Nombre" class="w-full bg-gray-900 rounded-lg px-3 py-2"><input id="admin-new-password" required minlength="8" type="password" placeholder="Contraseña (mín. 8)" class="w-full bg-gray-900 rounded-lg px-3 py-2"><button class="w-full bg-cyan-500 text-gray-950 font-bold rounded-lg py-2">Crear cuenta</button></form>
+        <form onsubmit="adminSetPoints(event)" class="bg-[#12131A] rounded-xl p-4 space-y-3"><h3 class="font-bold">Cambiar puntos</h3><select id="admin-points-user" required class="w-full bg-gray-900 rounded-lg px-3 py-2"></select><input id="admin-points-value" required type="number" min="0" step="1" placeholder="Nuevo total de puntos" class="w-full bg-gray-900 rounded-lg px-3 py-2"><button class="w-full bg-yellow-400 text-gray-950 font-bold rounded-lg py-2">Guardar puntos</button></form>
+        <form onsubmit="adminRestrictAccount(event)" class="bg-[#12131A] rounded-xl p-4 space-y-3"><h3 class="font-bold">Restringir / banear</h3><select id="admin-ban-user" required class="w-full bg-gray-900 rounded-lg px-3 py-2"></select><select id="admin-ban-hours" class="w-full bg-gray-900 rounded-lg px-3 py-2"><option value="1">1 hora</option><option value="24">24 horas</option><option value="168">7 días</option><option value="720">30 días</option><option value="0">Permanente</option></select><textarea id="admin-ban-reason" required maxlength="240" placeholder="Motivo (obligatorio)" class="w-full bg-gray-900 rounded-lg px-3 py-2"></textarea><button class="w-full bg-red-500/80 text-white font-bold rounded-lg py-2">Aplicar sanción</button></form>
       </div>
+      <div class="mt-5"><h3 class="font-bold mb-2">Cuentas</h3><div id="admin-accounts" class="space-y-2"></div></div>
     </section>
 
     <!-- 2. LOBBY: 2 MODALIDADES + RANKING GLOBAL -->
@@ -107,6 +131,7 @@
                 </div>
                 <div class="space-y-2">
                   <button onclick="startChessVsBot()" class="w-full bg-yellow-400 hover:bg-yellow-300 text-gray-950 font-bold py-2 rounded-xl text-xs transition">🤖 Jugar 1v1 contra Bot</button>
+                  <label class="text-[11px] text-gray-400 flex items-center justify-between">Reloj <select id="chess-clock-select" class="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-gray-100"><option value="10">10 minutos</option><option value="5" selected>5 minutos</option><option value="1">1 minuto</option></select></label>
                   <button onclick="createChessOnlineRoom()" class="w-full bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 font-bold py-2 rounded-xl text-xs transition">📡 Crear Sala 1v1 Online</button>
                   <div class="flex gap-1.5 pt-1">
                     <input type="text" id="chess-join-input" maxlength="4" placeholder="CÓDIGO" class="w-24 bg-[#181A24] border border-gray-700 rounded-lg px-2 py-1.5 text-center font-arcade text-[10px] uppercase text-yellow-300 outline-none">
@@ -221,7 +246,7 @@
     </section>
 
     <!-- 4. PANTALLA DE AJEDREZ ARCADE 1v1 -->
-    <section id="chess-screen" class="hidden w-full max-w-3xl bg-[#181A24] p-5 md:p-7 rounded-2xl neon-border-yellow">
+  <section id="chess-screen" class="hidden w-full max-w-6xl bg-[#181A24] p-5 md:p-7 rounded-2xl neon-border-yellow">
       <div class="flex flex-wrap justify-between items-center gap-3 pb-4 mb-4 border-b border-gray-800">
         <div class="flex items-center gap-3">
           <span class="text-2xl">♟️</span>
@@ -238,14 +263,27 @@
         <div id="chess-status-text" class="font-bold text-sm text-cyan-300">Turno de Blancas</div>
         <div class="flex items-center gap-2 text-xs"><span id="chess-black-name" class="font-bold text-gray-300">Negras</span><span class="text-lg">♚</span></div>
       </div>
+      <div class="grid grid-cols-2 gap-3 mb-4 max-w-[600px] mx-auto"><div id="chess-clock-black" class="bg-[#12131A] border border-gray-700 rounded-xl px-4 py-2 text-center font-arcade text-xs">♟ 05:00</div><div id="chess-clock-white" class="bg-[#12131A] border border-gray-700 rounded-xl px-4 py-2 text-center font-arcade text-xs">♙ 05:00</div></div>
 
       <div id="chess-result-banner" class="hidden bg-yellow-500/20 border border-yellow-400 rounded-xl p-4 mb-4 text-center">
         <h3 id="chess-result-title" class="font-arcade text-xs md:text-sm text-yellow-300 mb-1"></h3>
         <p id="chess-result-sub" class="text-xs text-white"></p>
       </div>
 
-      <div class="max-w-[500px] mx-auto border-4 border-gray-700 rounded-xl overflow-hidden shadow-2xl">
-        <div id="chess-board-grid" class="grid grid-cols-8 w-full"></div>
+      <div class="grid lg:grid-cols-[minmax(0,600px)_260px] gap-5 items-start">
+        <div class="border-4 border-slate-800 rounded-xl overflow-hidden shadow-2xl shadow-cyan-950/40">
+          <div id="chess-board-grid" class="grid grid-cols-8 w-full" aria-label="Tablero de ajedrez"></div>
+        </div>
+        <aside class="bg-[#12131A] border border-gray-800 rounded-xl p-4">
+          <h3 class="font-arcade text-[10px] text-cyan-300 mb-3">HISTORIAL</h3>
+          <div id="chess-move-history" class="max-h-[420px] overflow-y-auto grid grid-cols-[32px_1fr_1fr] gap-x-2 gap-y-1 text-sm font-mono"></div>
+          <p class="text-[11px] text-gray-500 mt-4">Arrastra una pieza o pulsa origen y destino. En tu turno se muestran las casillas legales.</p>
+        </aside>
+      </div>
+      <div id="chess-promotion-dialog" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Elige pieza para coronar">
+        <div class="bg-[#181A24] border border-cyan-400 rounded-2xl p-5 text-center shadow-2xl"><h3 class="font-bold mb-4">Elige la pieza de coronación</h3><div class="flex gap-2">
+          <button onclick="finishChessPromotion('q')" class="text-3xl bg-gray-800 rounded-xl w-14 h-14 hover:bg-cyan-700" aria-label="Dama">♕</button><button onclick="finishChessPromotion('r')" class="text-3xl bg-gray-800 rounded-xl w-14 h-14 hover:bg-cyan-700" aria-label="Torre">♖</button><button onclick="finishChessPromotion('b')" class="text-3xl bg-gray-800 rounded-xl w-14 h-14 hover:bg-cyan-700" aria-label="Alfil">♗</button><button onclick="finishChessPromotion('n')" class="text-3xl bg-gray-800 rounded-xl w-14 h-14 hover:bg-cyan-700" aria-label="Caballo">♘</button>
+        </div></div>
       </div>
     </section>
 
@@ -254,26 +292,10 @@
   <script src="pinturillo.js"></script>
   <script src="gartic.js"></script>
   <script src="ajedrez.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="cloud-peer.js"></script>
 
   <script>
-    const SEED_ACCOUNTS = [
-      { username: "pixel_king", seed: "arcade2026", points: 150 },
-      { username: "neon_ninja", seed: "espada99", points: 125 },
-      { username: "turbo_fox", seed: "zorroveloz", points: 100 },
-      { username: "cyber_wolf", seed: "lobociber", points: 100 },
-      { username: "retro_queen", seed: "reina8bits", points: 75 },
-      { username: "glitch_boy", seed: "fallosistema", points: 75 },
-      { username: "laser_cat", seed: "gatolaser", points: 50 },
-      { username: "arcade_boss", seed: "jefesalon", points: 50 },
-      { username: "cosmic_ray", seed: "rayocosmos", points: 25 },
-      { username: "shadow_bit", seed: "sombrabit", points: 25 },
-      { username: "plasma_duck", seed: "patopato", points: 0 },
-      { username: "nova_star", seed: "estrella1", points: 0 },
-      { username: "vortex_kid", seed: "remolino7", points: 0 },
-      { username: "hyper_frog", seed: "ranasalta", points: 0 },
-      { username: "chrono_knight", seed: "tiempo24", points: 0 }
-    ];
-
     const MINIGAMES_POOL = [
       { id: "pinturillo", icon: "🎨", name: "Pinturillo Neón", desc: "Uno dibuja la palabra secreta en el lienzo blanco y los demás adivinan en el chat.", ready: true },
       { id: "gartic", icon: "📞", name: "Teléfono Caótico (Gartic)", desc: "Cadena larga de 5 pasos con 2 dibujos, lienzo grande y álbum final.", ready: true }
@@ -288,57 +310,158 @@
     ];
 
     const VOTE_GAME_SECONDS = 45, VOTE_MUTATOR_SECONDS = 30, PINTURILLO_ROUND_SECONDS = 65;
-    const PEER_CONFIG = { debug: 1, config: { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] } };
-
-    let usersDB = [], currentUser = null;
+    const PEER_CONFIG = {}; // Argumento compatible; cloud-peer.js usa Firebase en vez de STUN/WebRTC.
+    let usersDB = [], currentUser = null, adminAuthenticated = false;
+    let cloudDatabase = null, cloudAuth = null, usersListener = null, banListener = null, creatingAccount = false, lastCloudPoints = 0, serverTimeOffset = 0;
     window.currentArcadeUsername = "";
     let peer = null, isHost = false, hostConnection = null, guestConnections = [], chessPeerConn = null;
     let roomState = { code: "", round: 1, phase: "waiting", players: [], threeGames: [], threeMutators: [], chosenGame: null, chosenMutator: null, timeRemaining: 45, roundPointsEarned: {}, roundSummaryText: "" };
     let hostTimerInterval = null, myVotedGameIdx = null, myVotedMutatorIdx = null;
 
-    async function sha256(t) {
-      const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t.trim()));
-      return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, "0")).join("");
+    function usernameEmail(username) { return `${username}@${window.ARCADE_FIREBASE_CONFIG.projectId}.firebaseapp.com`; }
+    function serverNow() { return Date.now() + serverTimeOffset; }
+    function showCloudError(error, elementId = "login-error") {
+      const el = document.getElementById(elementId);
+      el.textContent = error?.message || "No se pudo conectar con Firebase.";
+      el.classList.remove("hidden");
     }
-
     async function initDatabase() {
-      const saved = localStorage.getItem("arcade_users_db_v3");
-      if (saved) usersDB = JSON.parse(saved);
-      else {
-        usersDB = [];
-        for (const a of SEED_ACCOUNTS) usersDB.push({ username: a.username, passwordHash: await sha256(a.seed), points: a.points });
-        saveDatabase();
+      if (!window.ARCADE_FIREBASE_CONFIGURED) {
+        document.getElementById("cloud-status").textContent = "Falta conectar este sitio con tu proyecto Firebase. Sigue CONFIGURACION_FIREBASE.md.";
+        document.querySelectorAll("#login-screen button[type=submit]").forEach(button => button.disabled = true);
+        return;
       }
+      if (!firebase.apps.length) firebase.initializeApp(window.ARCADE_FIREBASE_CONFIG);
+      cloudAuth = firebase.auth(); cloudDatabase = firebase.database();
+      cloudDatabase.ref(".info/serverTimeOffset").on("value", snapshot => { serverTimeOffset = Number(snapshot.val()) || 0; });
+      await cloudAuth.setPersistence(firebase.auth.Auth.Persistence.SESSION);
+      document.getElementById("cloud-status").textContent = "Conectado a Firebase. Las cuentas y el ranking se comparten online.";
+      cloudAuth.onAuthStateChanged(user => { if (!creatingAccount && user) activateFirebaseUser(user); });
     }
-    function saveDatabase() { localStorage.setItem("arcade_users_db_v3", JSON.stringify(usersDB)); }
-    function fillDemoUser(u, p) { document.getElementById("username-input").value = u; document.getElementById("password-input").value = p; document.getElementById("login-error").classList.add("hidden"); }
-
+    function saveDatabase() {
+      if (!cloudDatabase || !currentUser) return;
+      const account = usersDB.find(user => user.uid === currentUser.uid);
+      if (!account || account.points === lastCloudPoints) return;
+      const nextPoints = Math.max(lastCloudPoints, Math.floor(Number(account.points) || 0));
+      cloudDatabase.ref(`users/${currentUser.uid}`).update({ points: nextPoints, lastScoreAt: firebase.database.ServerValue.TIMESTAMP })
+        .then(() => { lastCloudPoints = nextPoints; })
+        .catch(error => console.warn("Firebase rechazó la puntuación:", error.message));
+    }
     async function handleLogin(e) {
       e.preventDefault();
-      if (usersDB.length === 0) await initDatabase();
+      if (!cloudAuth) return showCloudError(new Error("Firebase aún no está configurado. Consulta CONFIGURACION_FIREBASE.md."));
       const u = document.getElementById("username-input").value.trim().toLowerCase();
-      const p = await sha256(document.getElementById("password-input").value.trim());
-      const found = usersDB.find(x => x.username === u && x.passwordHash === p);
-      if (found) {
+      try {
+        const index = await cloudDatabase.ref(`usernames/${u}`).once("value");
+        if (!index.exists()) throw new Error("Usuario o contraseña incorrectos.");
+        await cloudAuth.signInWithEmailAndPassword(usernameEmail(u), document.getElementById("password-input").value);
         document.getElementById("login-error").classList.add("hidden");
-        currentUser = found; window.currentArcadeUsername = found.username; showLobby();
-      } else document.getElementById("login-error").classList.remove("hidden");
+      } catch (error) { showCloudError(String(error.code || "").startsWith("auth/") ? new Error("Usuario o contraseña incorrectos.") : error); }
     }
+
+    async function handleRegister(e) {
+      e.preventDefault(); if (!cloudAuth) return showCloudError(new Error("Firebase aún no está configurado."), "register-message");
+      const username = document.getElementById("register-username").value.trim().toLowerCase();
+      const password = document.getElementById("register-password").value;
+      const message = document.getElementById("register-message");
+      if (!/^[a-z0-9_]{3,20}$/.test(username)) { message.textContent = "Usa 3-20 caracteres: letras sin acento, números o _."; message.className = "text-xs text-red-400"; return; }
+      if (password.length < 8) { message.textContent = "La contraseña debe tener al menos 8 caracteres."; message.className = "text-xs text-red-400"; return; }
+      creatingAccount = true;
+      let credential = null;
+      try {
+        credential = await cloudAuth.createUserWithEmailAndPassword(usernameEmail(username), password);
+        const indexRef = cloudDatabase.ref(`usernames/${username}`);
+        const result = await indexRef.transaction(value => value === null ? credential.user.uid : undefined);
+        if (!result.committed) throw new Error("Ese nombre ya está ocupado.");
+        await cloudDatabase.ref(`users/${credential.user.uid}`).set({ username, points: 0, createdAt: Date.now(), lastScoreAt: 0 });
+        document.getElementById("register-password").value = "";
+        message.textContent = "Cuenta creada y guardada en la nube."; message.className = "text-xs text-green-300";
+      } catch (error) {
+        if (credential?.user) await credential.user.delete().catch(() => {});
+        message.textContent = error.code === "auth/email-already-in-use" ? "Ese nombre ya está ocupado." : error.message;
+        message.className = "text-xs text-red-400";
+      } finally { creatingAccount = false; }
+      if (credential?.user && !message.classList.contains("text-red-400")) await activateFirebaseUser(credential.user);
+    }
+    async function activateFirebaseUser(user) {
+      if (!cloudDatabase || !user) return;
+      try {
+        const banSnapshot = await cloudDatabase.ref(`bans/${user.uid}`).once("value"), ban = banSnapshot.val();
+        if (ban && (ban.permanent || Number(ban.until) > serverNow())) {
+          const end = ban.permanent ? "permanente" : `hasta ${new Date(ban.until).toLocaleString("es-ES")}`;
+          document.getElementById("login-error").textContent = `Cuenta restringida (${end}). Motivo: ${ban.reason || "sin motivo"}`;
+          document.getElementById("login-error").classList.remove("hidden"); await cloudAuth.signOut(); return;
+        }
+        const profileSnapshot = await cloudDatabase.ref(`users/${user.uid}`).once("value");
+        if (!profileSnapshot.exists()) { if (user.email) await cloudAuth.signOut(); return; }
+        const profile = profileSnapshot.val(); currentUser = { uid: user.uid, username: profile.username, points: profile.points || 0 };
+        lastCloudPoints = currentUser.points; window.currentArcadeUsername = currentUser.username;
+        adminAuthenticated = (await cloudDatabase.ref(`admins/${user.uid}`).once("value")).val() === true;
+        if (usersListener) cloudDatabase.ref("users").off("value", usersListener);
+        usersListener = snap => {
+          usersDB = Object.entries(snap.val() || {}).map(([uid, value]) => ({ uid, ...value }));
+          const me = usersDB.find(item => item.uid === currentUser?.uid);
+          if (me) { currentUser.points = me.points || 0; lastCloudPoints = currentUser.points; }
+          updateHeaderAndLeaderboard(); if (adminAuthenticated) renderAdminAccounts();
+        };
+        cloudDatabase.ref("users").on("value", usersListener);
+        if (banListener) cloudDatabase.ref(`bans/${user.uid}`).off("value", banListener);
+        banListener = snap => { const active = snap.val(); if (active && (active.permanent || Number(active.until) > serverNow())) { alert(`Tu cuenta fue restringida. Motivo: ${active.reason || "sin motivo"}`); logout(); } };
+        cloudDatabase.ref(`bans/${user.uid}`).on("value", banListener);
+        document.getElementById("login-error").classList.add("hidden"); showLobby();
+      } catch (error) { console.error(error); }
+    }
+    function openAdminPanel() { if (!adminAuthenticated) return; document.getElementById("lobby-screen").classList.add("hidden"); document.getElementById("admin-screen").classList.remove("hidden"); renderAdminAccounts(); }
+    function adminLogout() { document.getElementById("admin-screen").classList.add("hidden"); document.getElementById("lobby-screen").classList.remove("hidden"); }
+    function requireAdmin() { if (!adminAuthenticated || !currentUser) throw new Error("Tu cuenta no tiene permisos de administración."); }
+    function renderAdminAccounts() {
+      if (!adminAuthenticated) return;
+      const list = document.getElementById("admin-accounts"), pointSelect = document.getElementById("admin-points-user"), banSelect = document.getElementById("admin-ban-user");
+      list.replaceChildren(); pointSelect.replaceChildren(); banSelect.replaceChildren();
+      usersDB.slice().sort((a,b)=>a.username.localeCompare(b.username)).forEach(u => {
+        [pointSelect, banSelect].forEach(select => { const option=document.createElement("option"); option.value=u.uid; option.textContent=u.username; select.append(option); });
+        const row=document.createElement("div"); row.className="flex flex-wrap justify-between gap-2 items-center bg-[#12131A] rounded-lg px-3 py-2 text-sm";
+        const info=document.createElement("span"); info.textContent=`${u.username} · ${u.points} pts`; row.append(info);
+        cloudDatabase.ref(`bans/${u.uid}`).once("value").then(snap => { const ban=snap.val(); if (!ban) return; const active=ban.permanent||Number(ban.until)>serverNow(); info.textContent += active ? ` · RESTRINGIDA (${ban.reason || "sin motivo"})` : " · sanción expirada"; const btn=document.createElement("button"); btn.textContent="Quitar sanción"; btn.className="text-xs bg-green-500/20 text-green-300 px-3 py-1.5 rounded"; btn.onclick=()=>adminUnrestrict(u.uid); row.append(btn); });
+        list.append(row);
+      });
+    }
+    async function adminCreateAccount(e) {
+      e.preventDefault(); requireAdmin(); const username=document.getElementById("admin-new-name").value.trim().toLowerCase(), password=document.getElementById("admin-new-password").value;
+      if(!/^[a-z0-9_]{3,20}$/.test(username)) return alert("Nombre inválido: usa 3-20 letras, números o _.");
+      const indexRef=cloudDatabase.ref(`usernames/${username}`), existing=await indexRef.once("value"); if(existing.exists()) return alert("Ese nombre ya existe.");
+      let secondaryApp;
+      try {
+        secondaryApp=firebase.initializeApp(window.ARCADE_FIREBASE_CONFIG,`account-create-${Date.now()}`);
+        const credential=await secondaryApp.auth().createUserWithEmailAndPassword(usernameEmail(username),password), uid=credential.user.uid;
+        const result=await indexRef.transaction(value=>value===null?uid:undefined); if(!result.committed) throw new Error("Ese nombre ya existe.");
+        await cloudDatabase.ref(`users/${uid}`).set({username,points:0,createdAt:Date.now(),lastScoreAt:0}); e.target.reset(); renderAdminAccounts();
+      } catch(error) { alert(error.code==="auth/email-already-in-use"?"Ese nombre ya está ocupado.":error.message); }
+      finally { if(secondaryApp) await secondaryApp.delete().catch(()=>{}); }
+    }
+    async function adminSetPoints(e) { e.preventDefault(); requireAdmin(); const uid=document.getElementById("admin-points-user").value; await cloudDatabase.ref(`users/${uid}/points`).set(Math.max(0,Number(document.getElementById("admin-points-value").value)||0)); renderAdminAccounts(); }
+    async function adminRestrictAccount(e) { e.preventDefault(); requireAdmin(); const uid=document.getElementById("admin-ban-user").value, reason=document.getElementById("admin-ban-reason").value.trim(), hours=Number(document.getElementById("admin-ban-hours").value); if(!uid||!reason)return; const now=serverNow(); await cloudDatabase.ref(`bans/${uid}`).set({until:hours===0?0:now+hours*3600000,permanent:hours===0,reason,by:currentUser.username,createdAt:now}); e.target.reset(); renderAdminAccounts(); }
+    async function adminUnrestrict(uid) { requireAdmin(); await cloudDatabase.ref(`bans/${uid}`).remove(); renderAdminAccounts(); }
 
     function showLobby() {
       if (typeof clearPinturilloTimers === "function") clearPinturilloTimers();
       if (typeof clearGarticTimers === "function") clearGarticTimers();
-      ["login-screen", "round-flow-screen", "chess-screen"].forEach(id => document.getElementById(id).classList.add("hidden"));
+      ["login-screen", "round-flow-screen", "chess-screen", "admin-screen"].forEach(id => document.getElementById(id).classList.add("hidden"));
       document.getElementById("lobby-screen").classList.remove("hidden");
       document.getElementById("user-header").classList.replace("hidden", "flex");
+      document.getElementById("open-admin-button").classList.toggle("hidden", !adminAuthenticated);
       updateHeaderAndLeaderboard();
     }
 
-    function logout() {
-      leaveRoom(); currentUser = null; window.currentArcadeUsername = "";
+    async function logout() {
+      leaveRoom(); if (typeof chessClockInterval !== "undefined") clearInterval(chessClockInterval); currentUser = null; window.currentArcadeUsername = "";
       document.getElementById("password-input").value = "";
-      ["lobby-screen", "round-flow-screen", "chess-screen", "user-header"].forEach(id => document.getElementById(id).classList.add("hidden"));
+      adminAuthenticated = false;
+      if (cloudDatabase && usersListener) cloudDatabase.ref("users").off("value", usersListener);
+      if (cloudDatabase && banListener) cloudDatabase.ref(`bans/${cloudAuth.currentUser?.uid || ""}`).off("value", banListener);
+      ["lobby-screen", "round-flow-screen", "chess-screen", "admin-screen", "user-header"].forEach(id => document.getElementById(id).classList.add("hidden"));
       document.getElementById("login-screen").classList.remove("hidden");
+      if (cloudAuth?.currentUser) await cloudAuth.signOut();
     }
 
     function updateHeaderAndLeaderboard() {
@@ -367,7 +490,7 @@
       if (u) { u.points += pts; saveDatabase(); updateHeaderAndLeaderboard(); }
     };
     window.sendChessPacket = function(pkt) { if (chessPeerConn && chessPeerConn.open) chessPeerConn.send(pkt); };
-    function startChessVsBot() { startChessMatch("bot", "w", currentUser.username, "Bot Ajedrez 🤖"); }
+    function startChessVsBot() { startChessMatch("bot", "w", currentUser.username, "Bot Ajedrez 🤖", Number(document.getElementById("chess-clock-select").value) || 5); }
 
     function createChessOnlineRoom() {
       const code = generateRoomCode();
@@ -375,14 +498,16 @@
       st.textContent = "Abriendo sala de Ajedrez..."; st.classList.remove("hidden");
       if (peer) peer.destroy();
       peer = new Peer("arcade-chess-room-" + code.toLowerCase(), PEER_CONFIG);
+      peer.on("error", error => { st.textContent = `No se pudo abrir la sala: ${error.message}`; });
       peer.on("open", () => { st.textContent = `● Sala Ajedrez lista. Código: ${code} (Esperando rival...)`; });
       peer.on("connection", conn => {
         chessPeerConn = conn;
         conn.on("data", msg => {
           if (msg.type === "CHESS_JOIN") {
             st.classList.add("hidden");
-            conn.send({ type: "CHESS_START", whiteName: currentUser.username, blackName: msg.username });
-            startChessMatch("online", "w", currentUser.username, msg.username);
+            const clockMinutes = Number(document.getElementById("chess-clock-select").value) || 5;
+            conn.send({ type: "CHESS_START", whiteName: currentUser.username, blackName: msg.username, clockMinutes });
+            startChessMatch("online", "w", currentUser.username, msg.username, clockMinutes);
           } else handleChessNetworkPacket(msg);
         });
       });
@@ -395,16 +520,18 @@
       st.textContent = "Conectando a Ajedrez #" + code + "..."; st.classList.remove("hidden");
       if (peer) peer.destroy();
       peer = new Peer(PEER_CONFIG);
+      peer.on("error", error => { st.textContent = error.message; });
       peer.on("open", () => {
         const conn = peer.connect("arcade-chess-room-" + code.toLowerCase(), { reliable: true });
+        conn.on("error", error => { st.textContent = error.message; });
         conn.on("open", () => { chessPeerConn = conn; conn.send({ type: "CHESS_JOIN", username: currentUser.username }); });
         conn.on("data", msg => {
-          if (msg.type === "CHESS_START") { st.classList.add("hidden"); startChessMatch("online", "b", msg.whiteName, msg.blackName); }
+          if (msg.type === "CHESS_START") { st.classList.add("hidden"); startChessMatch("online", "b", msg.whiteName, msg.blackName, msg.clockMinutes || 5); }
           else handleChessNetworkPacket(msg);
         });
       });
     }
-    function exitChessToLobby() { if (peer) peer.destroy(); peer = null; chessPeerConn = null; showLobby(); }
+    function exitChessToLobby() { if (typeof chessClockInterval !== "undefined") clearInterval(chessClockInterval); if (typeof chessState !== "undefined") chessState.gameEnded = true; if (peer) peer.destroy(); peer = null; chessPeerConn = null; showLobby(); }
 
     // --- MODO RONDAS ---
     function generateRoomCode() {
@@ -421,6 +548,7 @@
       roomState = { code, round: 1, phase: "waiting", players: [{ username: currentUser.username, isBot: false }], threeGames: [], threeMutators: [], chosenGame: null, chosenMutator: null, timeRemaining: VOTE_GAME_SECONDS, roundPointsEarned: {}, roundSummaryText: "" };
       if (peer) peer.destroy();
       peer = new Peer(getPeerIdFromCode(code), PEER_CONFIG);
+      peer.on("error", error => { st.textContent = `No se pudo crear sala: ${error.message}`; });
       peer.on("open", () => { st.classList.add("hidden"); openWaitingRoomUI(); document.getElementById("room-network-status").textContent = "● SALA ONLINE LISTA"; document.getElementById("room-network-status").className = "text-xs uppercase font-bold text-green-400"; });
       peer.on("connection", conn => {
         conn.on("open", () => { if (!guestConnections.includes(conn)) guestConnections.push(conn); conn.send({ type: "SYNC_STATE", roomState, usersDB }); });
@@ -436,8 +564,10 @@
       isHost = false; st.textContent = "Conectando..."; st.classList.remove("hidden");
       if (peer) peer.destroy();
       peer = new Peer(PEER_CONFIG);
+      peer.on("error", error => { st.textContent = `No se pudo conectar: ${error.message}`; });
       peer.on("open", () => {
         const conn = peer.connect(getPeerIdFromCode(code), { reliable: true });
+        conn.on("error", error => { st.textContent = error.message; st.classList.remove("hidden"); });
         conn.on("open", () => { hostConnection = conn; roomState.code = code; st.classList.add("hidden"); conn.send({ type: "JOIN_ROOM", username: currentUser.username }); openWaitingRoomUI(); document.getElementById("room-network-status").textContent = "● CONECTADO EN VIVO"; document.getElementById("room-network-status").className = "text-xs uppercase font-bold text-green-400"; });
         conn.on("data", msg => handleMessageOnGuest(msg));
       });
@@ -596,7 +726,7 @@
       roomState.phase = "results";
       Object.entries(roomState.roundPointsEarned).forEach(([n, pts]) => {
         const u = usersDB.find(x => x.username === n.replace("_2", ""));
-        if (u && pts > 0) u.points += pts;
+        if (u && pts > 0) u.points += Math.min(250, Math.floor(pts));
       });
       saveDatabase(); updateHeaderAndLeaderboard();
       roomState.timeRemaining = 9; enterPhaseUI("results"); broadcastStateFromHost();
@@ -703,7 +833,7 @@
       openWaitingRoomUI(); if (isHost) broadcastStateFromHost();
     }
 
-    initDatabase();
+    initDatabase().catch(error => { console.error(error); document.getElementById("cloud-status").textContent = `No se pudo iniciar Firebase: ${error.message}`; });
   </script>
 </body>
 </html>
