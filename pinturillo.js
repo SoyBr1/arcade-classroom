@@ -549,4 +549,3 @@ function handlePinturilloNetworkPacket(msg, roomState, isHost, helpers) {
 function clearPinturilloTimers() {
   if (pinturilloState.botTimer) clearInterval(pinturilloState.botTimer);
   if (pinturilloState.hintTimer) clearInterval(pinturilloState.hintTimer);
-}
